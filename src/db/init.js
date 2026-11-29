@@ -308,6 +308,40 @@ export async function initializeDatabase() {
           ON CONFLICT(product_id,name) DO NOTHING`, [productId, baseProduct]);
     }
   }
+  // Troca pontual solicitada pela loja: cria o sabor Creme com a foto do Ninho e desativa o Ninho apenas nesta migração.
+  // O marcador só é gravado após todas as alterações; lock + transação evitam duplicatas em inicializações concorrentes.
+  const cremeSwap = await db.connect();
+  try {
+    await cremeSwap.query('BEGIN');
+    await cremeSwap.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['ice_cream_creme_swap_v1']);
+    const alreadyApplied = await cremeSwap.query('SELECT 1 FROM settings WHERE key=$1', ['ice_cream_creme_swap_v1']);
+    if (!alreadyApplied.rowCount) {
+      const flavorName = 'Sorvete de Creme';
+      const imageUrl = '/images/sorvete-ninho-trufado-copo-card.webp';
+      const existing = await cremeSwap.query('SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1)) ORDER BY id LIMIT 1', [flavorName]);
+      let productId;
+      if (existing.rowCount) {
+        productId = existing.rows[0].id;
+        await cremeSwap.query("UPDATE products SET product_type='ice_cream',image_url=$1,active=TRUE WHERE id=$2", [imageUrl, productId]);
+      } else {
+        const order = (await cremeSwap.query("SELECT COALESCE(MAX(sort_order),199)+1 AS next FROM products WHERE product_type='ice_cream'")).rows[0].next;
+        productId = (await cremeSwap.query("INSERT INTO products(name,description,product_type,image_url,sort_order) VALUES($1,$2,'ice_cream',$3,$4) RETURNING id", [flavorName, 'Sorvete cremoso, no tamanho que você quiser.', imageUrl, order])).rows[0].id;
+      }
+      const baseProduct = (await cremeSwap.query("SELECT id FROM products WHERE product_type='traditional' ORDER BY sort_order,id LIMIT 1")).rows[0]?.id;
+      if (baseProduct)
+        await cremeSwap.query(`INSERT INTO product_sizes(product_id,name,price_cents,active,sort_order)
+          SELECT $1,name,price_cents,active,(ROW_NUMBER() OVER (ORDER BY sort_order,id))-1 FROM product_sizes WHERE product_id=$2
+          ON CONFLICT(product_id,name) DO NOTHING`, [productId, baseProduct]);
+      await cremeSwap.query("UPDATE products SET active=FALSE WHERE LOWER(TRIM(name))=LOWER(TRIM($1))", ['Sorvete de Ninho Trufado']);
+      await cremeSwap.query("INSERT INTO settings(key,value) VALUES($1,'1') ON CONFLICT(key) DO NOTHING", ['ice_cream_creme_swap_v1']);
+    }
+    await cremeSwap.query('COMMIT');
+  } catch (error) {
+    await cremeSwap.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    cremeSwap.release();
+  }
   for (const item of options)
     await db.query('INSERT INTO options(name,category,price_cents,sort_order) VALUES($1,$2,$3,$4) ON CONFLICT(name,category) DO NOTHING', [item.name, item.category, item.price, item.sort]);
   // Desativa zonas antigas de demonstração que não pertencem à área de entrega solicitada.
