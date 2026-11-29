@@ -60,18 +60,33 @@ function promptPasswordChange() {
 $('#customer-login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.currentTarget;
+  const submitButton = form.querySelector('[type="submit"]');
+  if (submitButton.disabled)
+    return;
+  const originalButtonText = submitButton.textContent;
+  submitButton.disabled = true;
+  submitButton.textContent = 'Entrando…';
   const fd = new FormData(form);
-  customerMessage('#customer-login-message', 'Entrando…');
+  customerMessage('#customer-login-message', 'Verificando seus dados…');
   try {
     const data = await api('/customers/login', { method: 'POST', body: JSON.stringify({ phone: fd.get('phone'), password: fd.get('password') }) });
+    if (typeof data.token !== 'string' || !data.token.trim())
+      throw new Error('Não foi possível iniciar sua sessão. Tente novamente.');
     localStorage.setItem('acaiCustomerToken', data.token);
-    customerMessage('#customer-login-message', '');
-    form.reset();
     await loadCustomerAccount();
-    scrollRespectingMotion($('#minha-conta'), { behavior: 'smooth' });
+    if (localStorage.getItem('acaiCustomerToken') !== data.token)
+      throw new Error('Não foi possível confirmar seu login. Tente novamente.');
+    form.reset();
+    window.location.assign('/#cardapio');
   }
   catch (err) {
-    customerMessage('#customer-login-message', err.message, true);
+    localStorage.removeItem('acaiCustomerToken');
+    const message = err instanceof TypeError
+      ? 'Não foi possível conectar ao site. Confira sua internet e tente novamente.'
+      : err.message || 'Não foi possível entrar. Confira seus dados e tente novamente.';
+    customerMessage('#customer-login-message', message, true);
+    submitButton.disabled = false;
+    submitButton.textContent = originalButtonText;
   }
 });
 $('#customer-register-form').addEventListener('submit', async (e) => {
