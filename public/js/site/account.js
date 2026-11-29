@@ -15,13 +15,17 @@ async function loadCustomerAccount({ throwOnError = false } = {}) {
     const data = await api('/customers/me');
     setAccountView(true);
     applyAuthUI(data.customer, data.loyaltyBalance);
-    $('#customer-greeting').textContent = `Olá, ${data.customer.name}!`;
-    $('#customer-phone-display').textContent = data.customer.phone;
-    $('#customer-profile-form [name=name]').value = data.customer.name;
-    $('#customer-profile-form [name=phone]').value = data.customer.phone;
-    $('#customer-profile-form').dataset.phone = data.customer.phone;
-    $('#checkout-form [name=phone]').value = data.customer.phone;
-    $('#checkout-form [name=customerName]').value = data.customer.name;
+    const greeting = $('#customer-greeting'), phoneDisplay = $('#customer-phone-display');
+    if (greeting) greeting.textContent = `Olá, ${data.customer.name}!`;
+    if (phoneDisplay) phoneDisplay.textContent = data.customer.phone;
+    const profileForm = $('#customer-profile-form');
+    const profileName = profileForm?.querySelector('[name=name]'), profilePhone = profileForm?.querySelector('[name=phone]');
+    if (profileName) profileName.value = data.customer.name;
+    if (profilePhone) profilePhone.value = data.customer.phone;
+    if (profileForm) profileForm.dataset.phone = data.customer.phone;
+    const checkoutPhone = $('#checkout-form [name=phone]'), checkoutName = $('#checkout-form [name=customerName]');
+    if (checkoutPhone) checkoutPhone.value = data.customer.phone;
+    if (checkoutName) checkoutName.value = data.customer.name;
     if (data.mustChangePassword && !mustChangeShown) {
       mustChangeShown = true;
       promptPasswordChange();
@@ -83,9 +87,11 @@ $('#customer-login-form').addEventListener('submit', async (e) => {
   }
   catch (err) {
     localStorage.removeItem('acaiCustomerToken');
-    const message = err instanceof TypeError
+    const message = err?.name === 'ApiNetworkError'
       ? 'Não foi possível conectar ao site. Confira sua internet e tente novamente.'
-      : err.message || 'Não foi possível entrar. Confira seus dados e tente novamente.';
+      : err instanceof TypeError
+        ? 'Não foi possível concluir sua entrada. Atualize a página e tente novamente.'
+        : err.message || 'Não foi possível entrar. Confira seus dados e tente novamente.';
     customerMessage('#customer-login-message', message, true);
     submitButton.disabled = false;
     submitButton.textContent = originalButtonText;

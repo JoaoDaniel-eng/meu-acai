@@ -13,7 +13,15 @@ function scrollRespectingMotion(element, options = {}) {
 }
 async function api(path, opts = {}) {
   const token = localStorage.getItem('acaiCustomerToken');
-  const r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }, ...opts });
+  let r;
+  try {
+    r = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }, ...opts });
+  }
+  catch {
+    const error = new Error('Não foi possível conectar ao site. Confira sua internet e tente novamente.');
+    error.name = 'ApiNetworkError';
+    throw error;
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok)
     throw new Error(data.error || 'Não foi possível concluir.');
