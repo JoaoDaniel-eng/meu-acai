@@ -10,7 +10,7 @@ function customerMessage(id, text, error = false) {
   }
 }
 var mustChangeShown = false;
-async function loadCustomerAccount() {
+async function loadCustomerAccount({ throwOnError = false } = {}) {
   try {
     const data = await api('/customers/me');
     setAccountView(true);
@@ -27,10 +27,12 @@ async function loadCustomerAccount() {
       promptPasswordChange();
     }
   }
-  catch {
+  catch (err) {
     localStorage.removeItem('acaiCustomerToken');
     setAccountView(false);
     applyAuthUI(null);
+    if (throwOnError)
+      throw err;
     return;
   }
   loadCustomerOrders();
@@ -73,9 +75,9 @@ $('#customer-login-form').addEventListener('submit', async (e) => {
     if (typeof data.token !== 'string' || !data.token.trim())
       throw new Error('Não foi possível iniciar sua sessão. Tente novamente.');
     localStorage.setItem('acaiCustomerToken', data.token);
-    await loadCustomerAccount();
+    await loadCustomerAccount({ throwOnError: true });
     if (localStorage.getItem('acaiCustomerToken') !== data.token)
-      throw new Error('Não foi possível confirmar seu login. Tente novamente.');
+      throw new Error('Sua sessão não foi confirmada. Entre novamente.');
     form.reset();
     window.location.assign('/#cardapio');
   }
