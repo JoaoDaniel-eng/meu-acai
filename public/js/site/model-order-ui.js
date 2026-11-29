@@ -244,7 +244,9 @@
   const deliveryLabel = () => {
     if (state.delivery === "pickup") return "—";
     if (!selectedZone()) return "Escolha o bairro";
-    return deliveryFee() ? money(deliveryFee()) : "Grátis";
+    return deliveryFee()
+      ? money(deliveryFee())
+      : `${esc(selectedZone().name || "Entrega")} · Grátis`;
   };
   const total = () =>
     Math.max(
