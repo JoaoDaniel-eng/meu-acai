@@ -147,7 +147,7 @@ const products = [
 const options = [
   ...['Paçoca', 'Granola', 'Amendoim', 'Granulado', 'Flocos de arroz', 'Chocobool', 'Sucrilhos', 'Leite em pó', 'Aveia', 'Jujuba'].map((name, i) => ({ name, category: 'topping', price: 0, sort: i })),
   ...['Morango', 'Chocolate', 'Menta', 'Uva', 'Banana caramelizada', 'Maracujá'].map((name, i) => ({ name, category: 'syrup', price: 0, sort: i })),
-  ...[['Nutella', 600], ['Creme de paçoca', 600], ['Creme de avelã', 500], ['Creme de beijinho', 600], ['Ovomaltine', 500], ['Doce de leite', 400]].map(([name, price], i) => ({ name, category: 'extra', price, sort: i })),
+  ...[['Nutella', 600], ['Creme de paçoca', 600], ['Creme de avelã', 500], ['Creme de beijinho', 600], ['Ovomaltine', 500], ['Doce de leite', 400], ['Gotas de chocolate', 300]].map(([name, price], i) => ({ name, category: 'extra', price, sort: i })),
   ...[['Mousse de maracujá', 500], ['Mousse de morango', 500], ['Mousse de limão', 500]].map(([name, price], i) => ({ name, category: 'mousse', price, sort: i }))
 ];
 // Taxas provisórias por faixas de distância a partir do Cruzeiro (Vale do Paquequer).
