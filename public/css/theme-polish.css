@@ -1,0 +1,410 @@
+/* Camada final de cores do cardápio: tokens semânticos evitam exceções isoladas por componente. */
+.model-order {
+  --model-page: #f8f4ec;
+  --model-card: #fffdf8;
+  --model-surface: #f1eaf4;
+  --model-input: #fffefa;
+  --model-ink: #2e173b;
+  --model-muted: #5d5262;
+  --model-border: #e4d9e8;
+  --model-primary: #55266b;
+  --model-selected: #f1eaf4;
+  --model-selected-ink: #55266b;
+  --model-leaf: #376b43;
+  --model-focus: #7a3c98;
+  background: var(--model-page) !important;
+  color: var(--model-ink);
+}
+
+html[data-theme="dark"] .model-order {
+  --model-page: #170f1c;
+  --model-card: #24182b;
+  --model-surface: #302039;
+  --model-input: #1b1221;
+  --model-ink: #f4edf7;
+  --model-muted: #c5b8cc;
+  --model-border: #4a3853;
+  --model-primary: #cda7df;
+  --model-selected: #3b2847;
+  --model-selected-ink: #f7effb;
+  --model-leaf: #b7df79;
+  --model-focus: #d6b2eb;
+}
+
+.model-order .model-order-head p,
+.model-order .model-status,
+.model-order .model-tabs button,
+.model-order .model-product-info p,
+.model-order .model-product-bottom strong,
+.model-order .model-builder-image p,
+.model-order .model-step p,
+.model-order .model-chip,
+.model-order .model-cart-top small,
+.model-order .model-sum,
+.model-order .model-empty,
+.model-order .model-checkout-steps,
+.model-order .model-field,
+.model-order .model-checkout-body,
+.model-order .model-product-info,
+.model-order .model-cart-item {
+  color: var(--model-muted);
+}
+
+.model-order .model-product-card,
+.model-order .model-modal,
+.model-order .model-sticky,
+.model-order .model-drawer-bottom,
+.model-order .model-size,
+.model-order .model-chip,
+.model-order .model-extra,
+.model-order .model-stepper,
+.model-order .model-choice button,
+.model-order .model-pay {
+  background: var(--model-card);
+  border-color: var(--model-border);
+  color: var(--model-ink);
+}
+
+.model-order .model-modal-head,
+.model-order .model-builder-foot {
+  background: var(--model-card);
+  border-color: var(--model-border);
+}
+
+.model-order .model-product-info h3,
+.model-order .model-modal-head h2,
+.model-order .model-builder-image h2,
+.model-order .model-checkout-body h3,
+.model-order .model-sum.total,
+.model-order .model-sum.total b,
+.model-order .model-sticky strong {
+  color: var(--model-ink);
+}
+
+.model-order .model-product-info p,
+.model-order .model-builder-image p,
+.model-order .model-step p,
+.model-order .model-cart-top small,
+.model-order .model-product-bottom strong,
+.model-order .model-sum,
+.model-order .model-empty,
+.model-order .model-checkout-steps {
+  color: var(--model-muted);
+}
+
+.model-order .model-tabs button {
+  border-color: var(--model-border);
+  color: var(--model-muted);
+}
+
+.model-order .model-tabs button.selected {
+  background: var(--model-primary);
+  border-color: var(--model-primary);
+  color: #fff;
+}
+
+html[data-theme="dark"] .model-order .model-tabs button.selected {
+  color: #21132a;
+}
+
+.model-order .model-add,
+.model-order .model-more,
+.model-order .model-step > b,
+.model-order .model-chip.on,
+.model-order .model-extra.on,
+.model-order .model-size.chosen,
+.model-order .model-choice button.chosen,
+.model-order .model-pay.chosen,
+.model-order .model-coupon button {
+  background: var(--model-selected);
+  border-color: var(--model-primary);
+  color: var(--model-selected-ink);
+}
+
+.model-order .model-primary,
+.model-order .model-sticky button {
+  background: var(--model-leaf);
+  color: #20320f;
+}
+
+.model-order .model-field input,
+.model-order .model-field textarea,
+.model-order .model-field select,
+.model-order .model-coupon input {
+  background: var(--model-input);
+  border-color: var(--model-border);
+  color: var(--model-ink);
+}
+
+.model-order .model-field input::placeholder,
+.model-order .model-field textarea::placeholder,
+.model-order .model-coupon input::placeholder {
+  color: var(--model-muted);
+  opacity: 1;
+}
+
+.model-order .model-checkout-steps .current,
+.model-order .model-step h3 i,
+.model-order .model-chip small,
+.model-order .model-extra small,
+.model-order .model-sum.discount {
+  color: var(--model-leaf);
+}
+
+.model-order .model-warning {
+  background: #f4ebd8;
+  color: #5e4927;
+}
+
+html[data-theme="dark"] .model-order .model-warning {
+  background: #3b2f1b;
+  color: #f2d99f;
+}
+
+.model-order .model-cart-item,
+.model-order .model-modal-head,
+.model-order .model-builder-form,
+.model-order .model-drawer-bottom,
+.model-order .model-checkout-steps {
+  border-color: var(--model-border);
+}
+
+.model-order .model-field :is(input, textarea, select):focus-visible,
+.model-order button:focus-visible,
+.model-order a:focus-visible {
+  outline: 3px solid var(--model-focus);
+  outline-offset: 3px;
+}
+
+.model-order .model-size:disabled,
+.model-order button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.model-order .model-product-info p,
+.model-order .model-step p,
+.model-order .model-cart-top small,
+.model-order .model-sum,
+.model-order .model-product-bottom strong,
+.model-order .model-checkout-steps {
+  font-size: max(11px, 1em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .model-order *,
+  .model-order *::before,
+  .model-order *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Combinações salvas e camadas de adicionais no montador moderno. */
+.model-order .model-options {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 22px;
+}
+.model-order .model-option-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.model-order .model-option-row > .model-chip,
+.model-order .model-option-row > .model-extra {
+  width: 100%;
+  min-width: 0;
+}
+.model-order .model-option-row .model-chip b {
+  font-weight: 500;
+}
+.model-order .model-option-row .model-extra small {
+  color: var(--model-primary);
+  white-space: nowrap;
+}
+.model-order .model-layers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  border: 1px solid var(--model-border);
+  border-radius: 24px;
+  background: var(--model-card);
+  padding: 3px 6px;
+  color: var(--model-ink);
+  font-size: 10px;
+}
+.model-order .model-layers button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--model-selected);
+  color: var(--model-selected-ink);
+  font-size: 16px;
+}
+.model-order .model-layers span {
+  min-width: 48px;
+  text-align: center;
+}
+.model-order .model-layers small {
+  color: var(--model-leaf);
+  font-weight: 700;
+  margin-left: 2px;
+}
+.model-order .model-save-favorite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  margin: 20px 0 8px;
+  padding: 12px;
+  border: 1px solid var(--model-border);
+  border-radius: 12px;
+  background: var(--model-card);
+}
+.model-order .model-save-favorite .model-field {
+  margin: 0;
+}
+.model-order .model-favorite-save,
+.model-order .model-favorite-remove,
+.model-order .model-forget-details {
+  border: 1px solid var(--model-border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--model-selected);
+  color: var(--model-selected-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.model-order .model-favorite-card {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 18px;
+  border: 1px solid var(--model-border);
+  border-radius: 14px;
+  background: var(--model-card);
+  color: var(--model-ink);
+}
+.model-order .model-favorite-copy {
+  min-width: 0;
+}
+.model-order .model-favorite-copy h3 {
+  margin: 5px 0;
+  font:
+    600 17px "Playfair Display",
+    serif;
+  color: var(--model-ink);
+}
+.model-order .model-favorite-copy p {
+  margin: 0;
+  color: var(--model-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.model-order .model-favorite-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.model-order .model-favorite-actions .model-add {
+  font-weight: 600;
+}
+.model-order .model-favorite-remove,
+.model-order .model-forget-details {
+  background: transparent;
+  color: var(--model-muted);
+  font-weight: 500;
+}
+.model-order .model-favorite-unavailable {
+  display: block;
+  margin-top: 7px;
+  color: #a44837;
+  font-size: 11px;
+}
+.model-order .model-favorites-empty {
+  grid-column: 1/-1;
+  max-width: 560px;
+  justify-self: center;
+  padding: 52px 24px;
+}
+.model-order .model-favorites-empty h3 {
+  margin: 0 0 8px;
+  color: var(--model-ink);
+  font:
+    600 20px "Playfair Display",
+    serif;
+}
+.model-order .model-favorites-empty p,
+.model-order .model-muted,
+.model-order .model-privacy-note {
+  color: var(--model-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.model-order .model-remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0;
+  color: var(--model-ink);
+  font-size: 12px;
+}
+.model-order .model-remember input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--model-leaf);
+}
+.model-order .model-privacy-note {
+  margin: 0 0 12px 27px;
+}
+.model-order .model-forget-details {
+  font-size: 10px;
+  text-decoration: underline;
+  margin: 2px 0 8px;
+  padding: 5px 0;
+  border: 0;
+}
+html[data-theme="dark"] .model-order .model-favorite-unavailable {
+  color: #f0a895;
+}
+.model-order .model-favorite-card button:focus-visible,
+.model-order .model-layers button:focus-visible {
+  outline: 3px solid var(--model-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .model-order .model-option-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .model-order .model-layers {
+    justify-self: start;
+    margin-left: 4px;
+  }
+  .model-order .model-save-favorite {
+    grid-template-columns: 1fr;
+  }
+  .model-order .model-favorite-card {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+  }
+  .model-order .model-favorite-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

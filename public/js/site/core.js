@@ -31,10 +31,10 @@ function builderMessage(text) {
 // Retirada na loja: sem endereço, sem bairro e sem frete.
 function isPickup() { return $('#fulfillment')?.value === 'pickup'; }
 function selectedZoneFee() { if (isPickup()) return 0; const id = Number($('#zone-select')?.value || 0); const z = id && menu?.zones?.find(x => Number(x.id) === id); return z ? Number(z.fee) : null; }
-// Camadas de adicional pago (extras e mousses): 1ª camada = preço normal; cada camada a mais = preço normal − R$ 1,00.
+// Camadas de qualquer opção paga: 1ª camada = preço normal; cada camada a mais = preço normal − R$ 1,00.
 // Ex.: adicional de R$ 4,00 → 1 camada R$ 4,00 · 2 camadas R$ 7,00 · 3 camadas R$ 10,00. O servidor refaz essa conta ao receber o pedido.
 const LAYER_DISCOUNT_CENTS = 100, MAX_LAYERS = 20;
-const isLayered = o => !!o && (o.category === 'extra' || o.category === 'mousse') && Number(o.price) > 0;
+const isLayered = o => !!o && Number(o.price) > 0;
 const layerPrice = (price, layers) => { const base = Math.max(0, Number(price) || 0), n = Math.max(1, Math.trunc(Number(layers) || 1)); return base + (n - 1) * Math.max(0, base - LAYER_DISCOUNT_CENTS); };
 const layerCountOf = id => Math.min(MAX_LAYERS, Math.max(1, Math.trunc(Number(selectedLayers.get(id)) || 1)));
 const layersText = n => Number(n) > 1 ? ` (${n} camadas)` : '';

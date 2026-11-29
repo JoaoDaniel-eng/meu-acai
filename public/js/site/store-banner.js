@@ -25,33 +25,41 @@ function paintStoreBanner() {
   const el = $('#store-banner');
   if (!store || !el)
     return;
-  let text, mode;
+  let title, text, mode;
   try {
     if (store.openNow) {
       mode = 'open';
-      text = `🟢 Aberto agora — recebemos pedidos até às ${store.closingTime}. Quer para mais tarde? Também dá para agendar.`;
+      title = 'Loja aberta';
+      text = `Estamos recebendo pedidos até às ${store.closingTime}. Faça seu pedido agora ou agende para mais tarde.`;
     }
     else if (store.manualClosed) {
       mode = 'closed';
-      text = '🟣 Pedidos imediatos pausados no momento. Você pode agendar seu pedido para mais tarde.';
+      title = 'Loja fechada';
+      text = 'Os pedidos imediatos estão temporariamente pausados. Você ainda pode agendar para o próximo horário disponível.';
     }
     else {
       mode = 'closed';
       const next = nextOpeningText();
-      text = `🟣 Estamos fechados agora${next ? ` — abrimos ${next}` : ''} (horário: ${store.openingTime} às ${store.closingTime}). Você pode agendar seu pedido!`;
+      title = 'Loja fechada';
+      text = `Não estamos recebendo pedidos imediatos no momento.${next ? ` Reabrimos ${next}.` : ''} Você pode agendar para o próximo horário disponível.`;
     }
   }
   catch {
     return;
   }
+  $('#store-banner-title').textContent = title;
   $('#store-banner-text').textContent = text;
   el.classList.toggle('is-open', mode === 'open');
   el.classList.toggle('is-closed', mode === 'closed');
   el.classList.remove('hidden');
   $('#store-banner-schedule').classList.remove('hidden');
-  $('#store-status').textContent = store.openNow ? '🟢 Aberto para pedidos imediatos · ' + store.openingTime + ' às ' + store.closingTime : '🟣 No momento estamos fechados para pedidos imediatos. Você pode agendar.';
+  $('#store-status').textContent = store.openNow ? `Pedidos até às ${store.closingTime}.` : 'Agendamento disponível para o próximo horário.';
 }
-$('#store-banner-schedule').addEventListener('click', () => { const t = $('#order-time'); t.value = 'scheduled'; t.dispatchEvent(new Event('change')); scrollRespectingMotion($('#pedido'), { behavior: 'smooth', block: 'start' }); });
+$('#store-banner-schedule').addEventListener('click', () => {
+  const menu = $('#cardapio') || $('#model-order');
+  if (menu)
+    scrollRespectingMotion(menu, { behavior: 'smooth', block: 'start' });
+});
 setInterval(async () => {
   if (document.hidden || !store)
     return;
