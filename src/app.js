@@ -61,6 +61,17 @@ export function createApp() {
     }
   };
   app.get(['/', '/index.html'], sendIndex);
+  let accountHtml = null;
+  app.get('/conta.html', async (req, res, next) => {
+    try {
+      accountHtml ??= await readFile(path.join(__dirname, '..', 'public', 'conta.html'), 'utf8');
+      const html = stampVersions(accountHtml.replaceAll('__SITE_URL__', siteUrl(req)).replaceAll('__BUILD_ID__', BUILD_ID));
+      res.type('html').set('Cache-Control', 'no-cache').send(html);
+    }
+    catch (err) {
+      next(err);
+    }
+  });
   app.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /rapido\nDisallow: /cartaz-rapido.html\nDisallow: /api/\n\nSitemap: ${siteUrl(req)}/sitemap.xml\n`));
   app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${siteUrl(req)}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${siteUrl(req)}/privacidade.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`));
   // Painel e service worker também recebem o identificador da versão (cache novo a cada deploy, sem trocar números à mão).
