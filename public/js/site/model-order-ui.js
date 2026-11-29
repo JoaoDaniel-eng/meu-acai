@@ -236,10 +236,16 @@
     const minimum = Number(state.store?.freeDeliveryMinCents || 0);
     return minimum > 0 && productsPaidCents() >= minimum;
   };
+  const deliveryFeeForZone = (zone) =>
+    freeDeliveryApplies() ? 0 : Number(zone?.fee || 0);
+  const deliveryFeeLabelForZone = (zone) => {
+    const fee = deliveryFeeForZone(zone);
+    return fee ? money(fee) : "Grátis";
+  };
   const deliveryFee = () => {
     if (state.delivery === "pickup" || !state.cart.length || !selectedZone())
       return 0;
-    return freeDeliveryApplies() ? 0 : Number(selectedZone().fee || 0);
+    return deliveryFeeForZone(selectedZone());
   };
   const deliveryLabel = () => {
     if (state.delivery === "pickup") return "—";
@@ -508,7 +514,7 @@
       step === 0
         ? `<h3>Como podemos te chamar?</h3><label class="model-field">Nome<input id="model-name" value="${esc(state.customerName)}" placeholder="Seu nome" autocomplete="name"></label><label class="model-field">WhatsApp<input id="model-phone" value="${esc(state.phone)}" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="tel"></label>${saveDetails}${localStorage.getItem(DETAILS_KEY) ? '<button type="button" class="model-forget-details" data-model-forget-details>Apagar dados lembrados neste aparelho</button>' : ""}`
         : step === 1
-          ? `${storeClosed ? `<aside class="model-closed-notice" role="status"><strong>Loja fechada para pedidos imediatos</strong><span>${noScheduleSlots ? "Não há horários disponíveis para agendamento no momento. Fale com a loja para combinar seu pedido." : "Agende seu pedido escolhendo um horário disponível abaixo."}</span></aside>` : ""}<h3>Como quer receber?</h3><div class="model-choice"><button type="button" class="${state.delivery === "delivery" ? "chosen" : ""}" data-model-delivery="delivery">Entrega</button><button type="button" class="${state.delivery === "pickup" ? "chosen" : ""}" data-model-delivery="pickup">Retirada</button></div>${state.delivery === "delivery" ? `<label class="model-field">Endereço<input id="model-address" value="${esc(state.address)}" placeholder="Rua, número, complemento" autocomplete="street-address"></label><label class="model-field">Bairro<select id="model-zone"><option value="">Selecione seu bairro</option>${state.zones.map((zone) => `<option value="${esc(zone.id)}" ${String(state.zoneId) === String(zone.id) ? "selected" : ""}>${esc(zone.name)} — ${money(zone.fee)}</option>`).join("")}</select></label>` : ""}${scheduleControl}<label class="model-field">Observações<textarea id="model-notes" rows="3" placeholder="Alguma observação para o pedido?">${esc(state.notes)}</textarea></label>`
+          ? `${storeClosed ? `<aside class="model-closed-notice" role="status"><strong>Loja fechada para pedidos imediatos</strong><span>${noScheduleSlots ? "Não há horários disponíveis para agendamento no momento. Fale com a loja para combinar seu pedido." : "Agende seu pedido escolhendo um horário disponível abaixo."}</span></aside>` : ""}<h3>Como quer receber?</h3><div class="model-choice"><button type="button" class="${state.delivery === "delivery" ? "chosen" : ""}" data-model-delivery="delivery">Entrega</button><button type="button" class="${state.delivery === "pickup" ? "chosen" : ""}" data-model-delivery="pickup">Retirada</button></div>${state.delivery === "delivery" ? `<label class="model-field">Endereço<input id="model-address" value="${esc(state.address)}" placeholder="Rua, número, complemento" autocomplete="street-address"></label><label class="model-field">Bairro<select id="model-zone"><option value="">Selecione seu bairro</option>${state.zones.map((zone) => `<option value="${esc(zone.id)}" ${String(state.zoneId) === String(zone.id) ? "selected" : ""}>${esc(zone.name)} — ${deliveryFeeLabelForZone(zone)}</option>`).join("")}</select></label>` : ""}${scheduleControl}<label class="model-field">Observações<textarea id="model-notes" rows="3" placeholder="Alguma observação para o pedido?">${esc(state.notes)}</textarea></label>`
           : paymentStep;
     return `<div class="model-checkout-steps">${["Identificação", "Entrega", "Pagamento"].map((label, index) => `<span class="${step === index ? "current" : ""}">${index + 1} <small>${label}</small></span>`).join("")}</div><div class="model-checkout-body">${content}</div><div class="model-drawer-bottom"><div class="model-sum total"><b>Total estimado</b><b>${money(total())}</b></div><button type="button" class="model-primary full" data-model-next ${state.submitting ? "disabled" : ""}>${step < 2 ? "Continuar →" : state.submitting ? "Enviando pedido…" : "Enviar pedido"}</button></div>`;
   }
