@@ -212,15 +212,44 @@
   const subtotal = () => state.cart.reduce((n, i) => n + itemTotal(i), 0);
   const selectedZone = () =>
     state.zones.find((z) => String(z.id) === String(state.zoneId));
-  const deliveryFee = () =>
-    state.delivery === "pickup" || !state.cart.length
-      ? 0
-      : Number(selectedZone()?.fee || 0);
-  const total = () =>
+  const comboDiscountCents = () => {
+    const serverDiscount = Number(state.couponData?.comboDiscountCents);
+    if (Number.isInteger(serverDiscount) && serverDiscount >= 0)
+      return serverDiscount;
+    const minimum = Number(state.store?.comboMinItems ?? 2);
+    const configuredPercent = Number(state.store?.comboDiscountPercent ?? 5);
+    const percent = Number.isFinite(configuredPercent)
+      ? Math.min(50, Math.max(0, configuredPercent))
+      : 0;
+    if (!Number.isInteger(minimum) || cartCount() < minimum || percent <= 0)
+      return 0;
+    return Math.floor((subtotal() * percent) / 100);
+  };
+  const productsPaidCents = () =>
     Math.max(
       0,
       subtotal() -
-        Number(state.couponData?.discountCents || 0) +
+        comboDiscountCents() -
+        Number(state.couponData?.discountCents || 0),
+    );
+  const freeDeliveryApplies = () => {
+    const minimum = Number(state.store?.freeDeliveryMinCents || 0);
+    return minimum > 0 && productsPaidCents() >= minimum;
+  };
+  const deliveryFee = () => {
+    if (state.delivery === "pickup" || !state.cart.length || !selectedZone())
+      return 0;
+    return freeDeliveryApplies() ? 0 : Number(selectedZone().fee || 0);
+  };
+  const deliveryLabel = () => {
+    if (state.delivery === "pickup") return "—";
+    if (!selectedZone()) return "Escolha o bairro";
+    return deliveryFee() ? money(deliveryFee()) : "Grátis";
+  };
+  const total = () =>
+    Math.max(
+      0,
+      productsPaidCents() +
         deliveryFee() +
         Number(state.spoons || 0) * Number(state.store?.spoonPriceCents || 10),
     );
@@ -457,7 +486,7 @@
     const header = state.checkout
       ? `<div class="model-modal-head model-checkout-head"><button type="button" class="model-checkout-back" data-model-back><span aria-hidden="true">←</span> Voltar</button><h2>Quase lá</h2><button type="button" class="model-x" data-model-close aria-label="Fechar">×</button></div>`
       : `<div class="model-modal-head"><div><span class="model-eyebrow">SEU PEDIDO</span><h2>Sacola da Roça</h2></div><button type="button" class="model-x" data-model-close aria-label="Fechar">×</button></div>`;
-    return `<div class="model-modal model-drawer" role="dialog" aria-modal="true">${header}${state.checkout ? checkoutView() : `<div class="model-cart-scroll">${items || `<div class="model-empty"><h3>Sua sacola está esperando</h3><p>Escolha um açaí gostoso no cardápio.</p><button type="button" class="model-primary" data-model-close>Voltar ao cardápio</button></div>`}${items ? '<button type="button" class="model-more" data-model-close>＋ Adicionar mais produtos</button>' : ""}</div><div class="model-drawer-bottom"><div class="model-coupon"><input id="model-coupon" value="${esc(state.coupon)}" placeholder="Código do cupom"><button type="button" data-model-coupon>${state.couponData ? "Validado" : "Aplicar"}</button></div><div class="model-sum"><span>Subtotal</span><span>${money(subtotal())}</span></div>${state.couponData ? `<div class="model-sum discount"><span>Desconto do cupom</span><span>−${money(state.couponData.discountCents)}</span></div>` : ""}<div class="model-sum"><span>${state.delivery === "pickup" ? "Retirada" : "Taxa de entrega"}</span><span>${state.delivery === "pickup" ? "—" : deliveryFee() ? money(deliveryFee()) : "Escolha o bairro"}</span></div><div class="model-sum total"><b>Total</b><b>${money(total())}</b></div><button type="button" class="model-primary full" data-model-checkout ${state.cart.length ? "" : "disabled"}>Prosseguir para identificação →</button><button type="button" class="model-link" data-model-close>Continuar escolhendo</button></div>`}</div>`;
+    return `<div class="model-modal model-drawer" role="dialog" aria-modal="true">${header}${state.checkout ? checkoutView() : `<div class="model-cart-scroll">${items || `<div class="model-empty"><h3>Sua sacola está esperando</h3><p>Escolha um açaí gostoso no cardápio.</p><button type="button" class="model-primary" data-model-close>Voltar ao cardápio</button></div>`}${items ? '<button type="button" class="model-more" data-model-close>＋ Adicionar mais produtos</button>' : ""}</div><div class="model-drawer-bottom"><div class="model-coupon"><input id="model-coupon" value="${esc(state.coupon)}" placeholder="Código do cupom"><button type="button" data-model-coupon>${state.couponData ? "Validado" : "Aplicar"}</button></div><div class="model-sum"><span>Subtotal</span><span>${money(subtotal())}</span></div>${comboDiscountCents() ? `<div class="model-sum discount"><span>Desconto do combo</span><span>−${money(comboDiscountCents())}</span></div>` : ""}${state.couponData ? `<div class="model-sum discount"><span>Desconto do cupom</span><span>−${money(state.couponData.discountCents)}</span></div>` : ""}<div class="model-sum"><span>${state.delivery === "pickup" ? "Retirada" : "Taxa de entrega"}</span><span>${deliveryLabel()}</span></div><div class="model-sum total"><b>Total</b><b>${money(total())}</b></div><button type="button" class="model-primary full" data-model-checkout ${state.cart.length ? "" : "disabled"}>Prosseguir para identificação →</button><button type="button" class="model-link" data-model-close>Continuar escolhendo</button></div>`}</div>`;
   }
   function checkoutView() {
     const step = state.step;
@@ -1503,10 +1532,8 @@
         if (typeof store !== "undefined") store = storeData;
         if (typeof paintStoreBanner === "function") paintStoreBanner();
         renderCatalog();
-        if (state.checkout && state.step === 1) {
-          syncCheckoutFields();
-          renderOverlay();
-        }
+        if (state.checkout && state.step === 1) syncCheckoutFields();
+        if (state.drawer || state.checkout) renderOverlay();
       })
       .catch((error) =>
         console.warn(
