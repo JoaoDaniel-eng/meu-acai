@@ -295,6 +295,48 @@
       .join(" · ");
     return `<article class="model-favorite-card"><div class="model-favorite-copy"><span class="model-eyebrow">${esc(product ? typeName(product.type) : "FAVORITO")}</span><h3>${esc(favorite.name)}</h3><p>${esc(summary || "Combinação salva")}</p>${unavailable ? '<small class="model-favorite-unavailable">Uma opção não está mais disponível no cardápio.</small>' : ""}</div><div class="model-favorite-actions"><button type="button" class="model-add" data-model-favorite-add="${esc(favorite.id)}" ${unavailable ? "disabled" : ""}>Adicionar à sacola</button><button type="button" class="model-favorite-remove" data-model-favorite-remove="${esc(favorite.id)}" aria-label="Remover favorito ${esc(favorite.name)}">Remover</button></div></article>`;
   }
+  const photoBackdropCache = new Map();
+  function applyPhotoBackdrop(img) {
+    const frame = img.closest(".model-product-photo");
+    if (!frame || !img.naturalWidth || !img.naturalHeight) return;
+    const source = img.currentSrc || img.src;
+    const cached = photoBackdropCache.get(source);
+    if (cached) {
+      frame.style.setProperty("--model-photo-backdrop", cached);
+      return;
+    }
+    try {
+      const size = 24;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return;
+      context.drawImage(img, 0, 0, size, size);
+      const pixels = context.getImageData(0, 0, size, size).data;
+      const channels = [[], [], []];
+      for (const y of [5, 8, 11, 14, 17, 20]) {
+        for (const x of [0, 1, size - 2, size - 1]) {
+          const offset = (y * size + x) * 4;
+          if (pixels[offset + 3] < 128) continue;
+          channels.forEach((channel, index) => channel.push(pixels[offset + index]));
+        }
+      }
+      if (!channels[0].length) return;
+      const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+      const color = `rgb(${channels.map(median).join(" ")})`;
+      photoBackdropCache.set(source, color);
+      frame.style.setProperty("--model-photo-backdrop", color);
+    } catch {
+      // Imagens externas ou canvas indisponível mantêm a cor CSS de fallback.
+    }
+  }
+  function bindPhotoBackdrops(container) {
+    container.querySelectorAll(".model-product-photo img").forEach((img) => {
+      if (img.complete) applyPhotoBackdrop(img);
+      else img.addEventListener("load", () => applyPhotoBackdrop(img), { once: true });
+    });
+  }
   function renderCatalog() {
     const r = root();
     if (!r) return;
@@ -313,6 +355,7 @@
         visibleProducts().map(productCard).join("") ||
         '<p class="model-empty">Nenhum produto nesta categoria.</p>';
     }
+    bindPhotoBackdrops(grid);
     renderSticky();
   }
   function optionLayerControls(option, count) {

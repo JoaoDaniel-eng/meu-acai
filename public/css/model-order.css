@@ -112,3 +112,10 @@ body[data-acai-redesign] .model-builder .model-builder-image img {
     min-height: 175px;
   }
 }
+
+
+/* Preenche as laterais das fotos inteiras com tons amostrados da própria imagem. */
+body[data-acai-redesign] .model-order .model-product-photo {
+  background-color: var(--model-photo-backdrop, #f0e8f3);
+  transition: background-color 180ms ease;
+}
