@@ -16,5 +16,8 @@ test('as chaves VAPID têm o formato do Web Push e formam um par válido', () =>
   assert.equal(ecdh.getPublicKey().toString('base64url'), publicKey);
 });
 test('cada execução gera chaves diferentes', () => {
-  assert.notEqual(generateVapidKeys().privateKey, generateVapidKeys().privateKey);
+  assert.notEqual(
+    generateVapidKeys().privateKey,
+    generateVapidKeys().privateKey
+  );
 });

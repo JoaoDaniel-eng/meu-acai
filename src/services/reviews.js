@@ -6,15 +6,22 @@ const DATA_URL = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
 export function parseReviewPhoto(input) {
   if (input === undefined || input === null || input === '')
     return { photo: null };
-  if (typeof input !== 'string' || input.length > Math.ceil(MAX_PHOTO_BYTES * 4 / 3) + 64) {
+  if (
+    typeof input !== 'string' ||
+    input.length > Math.ceil((MAX_PHOTO_BYTES * 4) / 3) + 64
+  ) {
     return { error: 'A foto é grande demais. Escolha outra imagem.' };
   }
   const match = DATA_URL.exec(input);
   if (!match)
-    return { error: 'Formato de foto inválido. Envie uma imagem JPG, PNG ou WebP.' };
+    return {
+      error: 'Formato de foto inválido. Envie uma imagem JPG, PNG ou WebP.'
+    };
   const bytes = Buffer.from(match[1], 'base64');
   if (bytes.length < 200 || bytes.length > MAX_PHOTO_BYTES) {
-    return { error: 'A foto é grande demais ou está corrompida. Escolha outra imagem.' };
+    return {
+      error: 'A foto é grande demais ou está corrompida. Escolha outra imagem.'
+    };
   }
   // JPEG sempre começa com FF D8 FF.
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
@@ -32,9 +39,8 @@ export function createRateLimiter({ max = 5, windowMs = 60 * 60 * 1000 } = {}) {
   return function allow(key, now = Date.now()) {
     if (hits.size > 5000)
       for (const [k, list] of hits)
-        if (!list.some(t => now - t < windowMs))
-          hits.delete(k);
-    const recent = (hits.get(key) || []).filter(t => now - t < windowMs);
+        if (!list.some((t) => now - t < windowMs)) hits.delete(k);
+    const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
     if (recent.length >= max) {
       hits.set(key, recent);
       return false;

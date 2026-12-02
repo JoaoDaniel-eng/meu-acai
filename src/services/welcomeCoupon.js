@@ -32,9 +32,15 @@ export function presentWelcomeCoupon(row) {
 // `db` pode ser o pool ou um client. Devolve a linha do cupom, ou null se o cliente não tem direito.
 export async function issueWelcomeCoupon(db, customerId, phone) {
   const digits = String(phone || '').replace(/\D/g, '');
-  const existing = await db.query('SELECT * FROM coupons WHERE customer_id=$1 AND kind=$2', [customerId, WELCOME_KIND]);
+  const existing = await db.query(
+    'SELECT * FROM coupons WHERE customer_id=$1 AND kind=$2',
+    [customerId, WELCOME_KIND]
+  );
   if (existing.rowCount) return existing.rows[0];
-  const prior = await db.query("SELECT 1 FROM orders WHERE regexp_replace(customer_phone,'[^0-9]','','g')=$1 LIMIT 1", [digits]);
+  const prior = await db.query(
+    "SELECT 1 FROM orders WHERE regexp_replace(customer_phone,'[^0-9]','','g')=$1 LIMIT 1",
+    [digits]
+  );
   if (prior.rowCount) return null;
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateWelcomeCode();
@@ -45,7 +51,10 @@ export async function issueWelcomeCoupon(db, customerId, phone) {
     );
     if (r.rowCount) return r.rows[0];
     // Conflito: ou o código já existe (sorteia outro) ou a conta já tinha cupom (corrida entre dois cadastros).
-    const again = await db.query('SELECT * FROM coupons WHERE customer_id=$1 AND kind=$2', [customerId, WELCOME_KIND]);
+    const again = await db.query(
+      'SELECT * FROM coupons WHERE customer_id=$1 AND kind=$2',
+      [customerId, WELCOME_KIND]
+    );
     if (again.rowCount) return again.rows[0];
   }
   return null;
@@ -59,9 +68,10 @@ export async function issueWelcomeCoupon(db, customerId, phone) {
 // ---------------------------------------------------------------------------------------------------------------------
 export const INVALID_COUPON_MESSAGE = 'Cupom inválido ou indisponível.';
 export const USED_COUPON_MESSAGE = 'Este cupom já foi usado.';
-export const LOGIN_COUPON_MESSAGE = 'Este cupom é pessoal. Entre na sua conta para usá-lo.';
+export const LOGIN_COUPON_MESSAGE =
+  'Este cupom é pessoal. Entre na sua conta para usá-lo.';
 
-export const isPersonalCoupon = row => row?.customer_id != null;
+export const isPersonalCoupon = (row) => row?.customer_id != null;
 
 // Decide se `row` (linha de coupons, ou undefined se o código não existe) pode ser usada por `customerId`
 // (cliente logado, ou null/undefined se anônimo). Devolve null se pode, ou { reason, message }:
@@ -69,11 +79,16 @@ export const isPersonalCoupon = row => row?.customer_id != null;
 // Cupom de OUTRA conta responde igual a "não existe", para ninguém descobrir códigos alheios.
 export function couponProblem(row, customerId) {
   if (!row) return { reason: 'invalid', message: INVALID_COUPON_MESSAGE };
-  if (!isPersonalCoupon(row)) return row.active ? null : { reason: 'invalid', message: INVALID_COUPON_MESSAGE };
+  if (!isPersonalCoupon(row))
+    return row.active
+      ? null
+      : { reason: 'invalid', message: INVALID_COUPON_MESSAGE };
   if (!customerId) return { reason: 'login', message: LOGIN_COUPON_MESSAGE };
-  if (Number(row.customer_id) !== Number(customerId)) return { reason: 'invalid', message: INVALID_COUPON_MESSAGE };
+  if (Number(row.customer_id) !== Number(customerId))
+    return { reason: 'invalid', message: INVALID_COUPON_MESSAGE };
   if (row.used_at) return { reason: 'used', message: USED_COUPON_MESSAGE };
-  if (!row.active) return { reason: 'invalid', message: INVALID_COUPON_MESSAGE };
+  if (!row.active)
+    return { reason: 'invalid', message: INVALID_COUPON_MESSAGE };
   return null;
 }
 
@@ -88,7 +103,10 @@ export async function findCouponByCode(db, code) {
 
 // Marca o cupom pessoal como usado por este pedido. Só funciona se ainda estiver livre, ativo e for da conta.
 // Chamar DENTRO da transação do pedido. Devolve true se este pedido ficou com o cupom, false se perdeu a corrida.
-export async function claimPersonalCoupon(db, { couponId, customerId, orderId }) {
+export async function claimPersonalCoupon(
+  db,
+  { couponId, customerId, orderId }
+) {
   const r = await db.query(
     'UPDATE coupons SET used_at=NOW(),used_order_id=$3 WHERE id=$1 AND customer_id=$2 AND kind=$4 AND used_at IS NULL AND active=true RETURNING id',
     [couponId, customerId, orderId, WELCOME_KIND]
@@ -131,24 +149,47 @@ export const WELCOME_ADMIN_MAX_LIMIT = 500;
 
 // Entrada: { status, q, limit } vindos da query string. Saída: { where, params, limit } ou { error }.
 // "where" já começa com "WHERE" e sempre restringe a kind='welcome'. Parâmetros começam em $1; o limite é o último.
-export function buildWelcomeAdminFilter({ status = 'all', q = '', limit } = {}) {
+export function buildWelcomeAdminFilter({
+  status = 'all',
+  q = '',
+  limit
+} = {}) {
   status = String(status || 'all');
-  if (status !== 'all' && !WELCOME_ADMIN_STATUSES.includes(status)) return { error: 'Filtro de status inválido.' };
-  const conds = ['c.kind = $1'], params = [WELCOME_KIND];
-  const add = v => { params.push(v); return `$${params.length}`; };
+  if (status !== 'all' && !WELCOME_ADMIN_STATUSES.includes(status))
+    return { error: 'Filtro de status inválido.' };
+  const conds = ['c.kind = $1'],
+    params = [WELCOME_KIND];
+  const add = (v) => {
+    params.push(v);
+    return `$${params.length}`;
+  };
   if (status === 'used') conds.push('c.used_at IS NOT NULL');
-  if (status === 'available') conds.push('c.used_at IS NULL AND c.active = TRUE');
-  if (status === 'inactive') conds.push('c.used_at IS NULL AND c.active = FALSE');
-  const text = String(q || '').trim().slice(0, 80);
+  if (status === 'available')
+    conds.push('c.used_at IS NULL AND c.active = TRUE');
+  if (status === 'inactive')
+    conds.push('c.used_at IS NULL AND c.active = FALSE');
+  const text = String(q || '')
+    .trim()
+    .slice(0, 80);
   if (text) {
     const like = add('%' + text.replace(/[\\%_]/g, '\\$&') + '%');
-    const parts = [`c.code ILIKE ${like}`, `cu.name ILIKE ${like}`, `o.order_code ILIKE ${like}`];
+    const parts = [
+      `c.code ILIKE ${like}`,
+      `cu.name ILIKE ${like}`,
+      `o.order_code ILIKE ${like}`
+    ];
     const digits = text.replace(/\D/g, '');
-    if (digits.length >= 3) parts.push(`regexp_replace(cu.phone, '\\D', '', 'g') LIKE ${add('%' + digits + '%')}`);
+    if (digits.length >= 3)
+      parts.push(
+        `regexp_replace(cu.phone, '\\D', '', 'g') LIKE ${add('%' + digits + '%')}`
+      );
     conds.push(`(${parts.join(' OR ')})`);
   }
   const n = Number.parseInt(limit, 10);
-  const safeLimit = Number.isInteger(n) && n > 0 ? Math.min(n, WELCOME_ADMIN_MAX_LIMIT) : WELCOME_ADMIN_DEFAULT_LIMIT;
+  const safeLimit =
+    Number.isInteger(n) && n > 0
+      ? Math.min(n, WELCOME_ADMIN_MAX_LIMIT)
+      : WELCOME_ADMIN_DEFAULT_LIMIT;
   return { where: `WHERE ${conds.join(' AND ')}`, params, limit: safeLimit };
 }
 
@@ -165,8 +206,19 @@ export function presentAdminWelcomeCoupon(row) {
     status: couponStatus(row),
     createdAt: row.created_at,
     usedAt: row.used_at || null,
-    customer: { id: Number(row.customer_id), name: row.customer_name, phone: row.customer_phone },
-    order: used && orderFound ? { id: Number(row.used_order_id), code: row.order_code, status: row.order_status } : null,
+    customer: {
+      id: Number(row.customer_id),
+      name: row.customer_name,
+      phone: row.customer_phone
+    },
+    order:
+      used && orderFound
+        ? {
+            id: Number(row.used_order_id),
+            code: row.order_code,
+            status: row.order_status
+          }
+        : null,
     orderDeleted: used && !orderFound
   };
 }

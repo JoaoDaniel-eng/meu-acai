@@ -23,7 +23,9 @@
     panel.classList.add('cart-drawer-visible');
     panel.setAttribute('aria-hidden', 'false');
     headerTrigger()?.setAttribute('aria-expanded', 'true');
-    document.querySelector('#cart-drawer-close')?.focus({ preventScroll: true });
+    document
+      .querySelector('#cart-drawer-close')
+      ?.focus({ preventScroll: true });
   }
 
   function close() {
@@ -36,7 +38,9 @@
   }
 
   document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('.header-cta, #mobile-cart-bar, #builder-nav-info.is-link, #builder-finish');
+    const trigger = event.target.closest(
+      '.header-cta, #mobile-cart-bar, #builder-nav-info.is-link, #builder-finish'
+    );
     if (trigger) {
       event.preventDefault();
       open();
@@ -51,7 +55,11 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && document.body.classList.contains('cart-drawer-open')) close();
+    if (
+      event.key === 'Escape' &&
+      document.body.classList.contains('cart-drawer-open')
+    )
+      close();
   });
 
   function addCloseButton() {

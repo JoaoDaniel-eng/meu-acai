@@ -8,18 +8,18 @@ async function start() {
   if (process.env.DATABASE_URL) {
     try {
       await initializeDatabase();
-    }
-    catch (error) {
+    } catch (error) {
       console.error('Falha ao inicializar o banco:', error.message);
-      if (process.env.NODE_ENV === 'production')
-        process.exit(1);
+      if (process.env.NODE_ENV === 'production') process.exit(1);
     }
-  }
-  else
-    console.warn('DATABASE_URL ausente: APIs de dados não estarão disponíveis. Configure o .env.');
-  app.listen(PORT, () => console.log(`Açaí da Roça disponível na porta ${PORT}`));
+  } else
+    console.warn(
+      'DATABASE_URL ausente: APIs de dados não estarão disponíveis. Configure o .env.'
+    );
+  app.listen(PORT, () =>
+    console.log(`Açaí da Roça disponível na porta ${PORT}`)
+  );
   // Lembrete diário por push (só liga se houver banco e chaves VAPID).
-  if (process.env.DATABASE_URL)
-    startPushScheduler();
+  if (process.env.DATABASE_URL) startPushScheduler();
 }
 start();

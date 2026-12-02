@@ -2,10 +2,17 @@
 async function loadReviews() {
   try {
     const reviews = await api('/reviews');
-    $('#reviews-list').innerHTML = reviews.length ? reviews.map(r => `<article class="review-card"><div class="stars" aria-label="Nota ${r.rating} de 5">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</div><strong>${esc(r.name)}</strong><p>${esc(r.comment)}</p>${r.has_photo ? `<button type="button" class="review-photo-thumb" data-review-photo="/api/reviews/${Number(r.id)}/photo" aria-label="Ver foto enviada por ${esc(r.name)}"><img src="/api/reviews/${Number(r.id)}/photo" alt="Foto enviada por ${esc(r.name)}" loading="lazy"></button>` : ''}</article>`).join('') : '<p class="muted">Ainda não há avaliações publicadas. Seja a primeira pessoa a avaliar!</p>';
-  }
-  catch {
-    $('#reviews-list').innerHTML = '<p class="muted">Avaliações indisponíveis no momento.</p>';
+    $('#reviews-list').innerHTML = reviews.length
+      ? reviews
+          .map(
+            (r) =>
+              `<article class="review-card"><div class="stars" aria-label="Nota ${r.rating} de 5">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</div><strong>${esc(r.name)}</strong><p>${esc(r.comment)}</p>${r.has_photo ? `<button type="button" class="review-photo-thumb" data-review-photo="/api/reviews/${Number(r.id)}/photo" aria-label="Ver foto enviada por ${esc(r.name)}"><img src="/api/reviews/${Number(r.id)}/photo" alt="Foto enviada por ${esc(r.name)}" loading="lazy"></button>` : ''}</article>`
+          )
+          .join('')
+      : '<p class="muted">Ainda não há avaliações publicadas. Seja a primeira pessoa a avaliar!</p>';
+  } catch {
+    $('#reviews-list').innerHTML =
+      '<p class="muted">Avaliações indisponíveis no momento.</p>';
   }
 }
 $('#review-form').addEventListener('submit', async (e) => {
@@ -23,29 +30,41 @@ $('#review-form').addEventListener('submit', async (e) => {
   msg.classList.remove('is-success');
   try {
     const fd = new FormData(form);
-    const data = await api('/reviews', { method: 'POST', body: JSON.stringify({ name: fd.get('name'), rating: Number(fd.get('rating')), comment: fd.get('comment'), photo: reviewPhoto || undefined }) });
+    const data = await api('/reviews', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: fd.get('name'),
+        rating: Number(fd.get('rating')),
+        comment: fd.get('comment'),
+        photo: reviewPhoto || undefined
+      })
+    });
     msg.textContent = data.message;
     msg.classList.add('is-success');
     form.reset();
     clearReviewPhoto();
-  }
-  catch (err) {
+  } catch (err) {
     msg.textContent = err.message;
     msg.classList.remove('is-success');
-  }
-  finally {
+  } finally {
     btn.disabled = false;
   }
 });
 // ===== Foto na avaliação (reduzida e convertida para JPEG no próprio aparelho) =====
-let reviewPhoto = '', reviewPhotoBusy = false;
-const REVIEW_PHOTO_MAX_SIDE = 1000, REVIEW_PHOTO_MAX_BYTES = 600 * 1024, REVIEW_PHOTO_SOURCE_LIMIT = 25 * 1024 * 1024;
-function photoMessage(text, error = true) { const m = $('#review-photo-message'); m.textContent = text; m.classList.toggle('error-message', !!text && error); }
+let reviewPhoto = '',
+  reviewPhotoBusy = false;
+const REVIEW_PHOTO_MAX_SIDE = 1000,
+  REVIEW_PHOTO_MAX_BYTES = 600 * 1024,
+  REVIEW_PHOTO_SOURCE_LIMIT = 25 * 1024 * 1024;
+function photoMessage(text, error = true) {
+  const m = $('#review-photo-message');
+  m.textContent = text;
+  m.classList.toggle('error-message', !!text && error);
+}
 function clearReviewPhoto() {
   reviewPhoto = '';
   const input = $('#review-photo');
-  if (input)
-    input.value = '';
+  if (input) input.value = '';
   $('#review-photo-img').removeAttribute('src');
   $('#review-photo-preview').classList.add('hidden');
   $('#review-photo-remove').classList.add('hidden');
@@ -56,18 +75,30 @@ async function decodeImage(file) {
   if (window.createImageBitmap) {
     try {
       return await createImageBitmap(file, { imageOrientation: 'from-image' });
-    }
-    catch { }
+    } catch {}
   }
-  return await new Promise((resolve, reject) => { const url = URL.createObjectURL(file), img = new Image(); img.onload = () => { URL.revokeObjectURL(url); resolve(img); }; img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); }; img.src = url; });
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file),
+      img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('decode'));
+    };
+    img.src = url;
+  });
 }
 async function shrinkToJpeg(file) {
   const img = await decodeImage(file);
-  const w0 = img.width || img.naturalWidth, h0 = img.height || img.naturalHeight;
-  if (!w0 || !h0)
-    throw new Error('decode');
+  const w0 = img.width || img.naturalWidth,
+    h0 = img.height || img.naturalHeight;
+  if (!w0 || !h0) throw new Error('decode');
   const scale = Math.min(1, REVIEW_PHOTO_MAX_SIDE / Math.max(w0, h0));
-  const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
+  const w = Math.max(1, Math.round(w0 * scale)),
+    h = Math.max(1, Math.round(h0 * scale));
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -75,23 +106,27 @@ async function shrinkToJpeg(file) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  if (img.close)
-    img.close();
-  let quality = .82, url = canvas.toDataURL('image/jpeg', quality);
-  while (url.length * 3 / 4 > REVIEW_PHOTO_MAX_BYTES && quality > .4) {
-    quality -= .1;
+  if (img.close) img.close();
+  let quality = 0.82,
+    url = canvas.toDataURL('image/jpeg', quality);
+  while ((url.length * 3) / 4 > REVIEW_PHOTO_MAX_BYTES && quality > 0.4) {
+    quality -= 0.1;
     url = canvas.toDataURL('image/jpeg', quality);
   }
-  if (!url.startsWith('data:image/jpeg') || url.length * 3 / 4 > REVIEW_PHOTO_MAX_BYTES)
+  if (
+    !url.startsWith('data:image/jpeg') ||
+    (url.length * 3) / 4 > REVIEW_PHOTO_MAX_BYTES
+  )
     throw new Error('big');
   return url;
 }
-$('#review-photo-pick').addEventListener('click', () => $('#review-photo').click());
+$('#review-photo-pick').addEventListener('click', () =>
+  $('#review-photo').click()
+);
 $('#review-photo-remove').addEventListener('click', clearReviewPhoto);
 $('#review-photo').addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0];
-  if (!file)
-    return;
+  if (!file) return;
   photoMessage('');
   if (file.type && !file.type.startsWith('image/')) {
     clearReviewPhoto();
@@ -112,12 +147,10 @@ $('#review-photo').addEventListener('change', async (e) => {
     $('#review-photo-remove').classList.remove('hidden');
     $('#review-photo-pick').textContent = '🔄 Trocar foto';
     photoMessage('');
-  }
-  catch {
+  } catch {
     clearReviewPhoto();
     photoMessage('Não consegui ler essa foto. Tente outra em JPG ou PNG.');
-  }
-  finally {
+  } finally {
     reviewPhotoBusy = false;
   }
 });
@@ -129,14 +162,13 @@ function closePhotoViewer() {
     document.body.classList.remove('viewer-open');
   }
 }
-document.addEventListener('click', e => {
+document.addEventListener('click', (e) => {
   if (e.target.closest('[data-viewer-close]')) {
     closePhotoViewer();
     return;
   }
   const b = e.target.closest('[data-review-photo]');
-  if (!b)
-    return;
+  if (!b) return;
   closePhotoViewer();
   const v = document.createElement('div');
   v.id = 'photo-viewer';
@@ -149,7 +181,6 @@ document.addEventListener('click', e => {
   document.body.classList.add('viewer-open');
   v.querySelector('button').focus();
 });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape')
-    closePhotoViewer();
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closePhotoViewer();
 });

@@ -12,8 +12,8 @@
     "dev": "node --watch src/server.js",
     "test": "node --test",
     "vapid": "node src/tools/generate-vapid-keys.js",
-    "format": "prettier --write \"src/**/*.js\" \"tests/**/*.js\" \"public/js/**/*.js\" eslint.config.js",
-    "format:check": "prettier --check \"src/**/*.js\" \"tests/**/*.js\" \"public/js/**/*.js\" eslint.config.js",
+    "format": "prettier --write \"src/**/*.js\" \"public/js/**/*.js\" eslint.config.js",
+    "format:check": "prettier --check \"src/**/*.js\" \"public/js/**/*.js\" eslint.config.js",
     "lint": "eslint ."
   },
   "dependencies": {

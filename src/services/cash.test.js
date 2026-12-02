@@ -34,7 +34,10 @@ test('dinheiro esperado = troco + vendas em dinheiro + entradas − retiradas �
 });
 
 test('forma de pagamento desconhecida entra no total geral, mas não no dinheiro', () => {
-  const s = summarizeCash({ openingCents: 0, salesRows: [{ payment_method: 'Vale', orders: 1, total_cents: 900 }] });
+  const s = summarizeCash({
+    openingCents: 0,
+    salesRows: [{ payment_method: 'Vale', orders: 1, total_cents: 900 }]
+  });
   assert.equal(s.totalSalesCents, 900);
   assert.equal(s.expectedCashCents, 0);
 });

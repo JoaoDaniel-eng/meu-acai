@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReviewPhoto, photoBufferFromDataUrl, createRateLimiter, MAX_PHOTO_BYTES } from './reviews.js';
+import {
+  parseReviewPhoto,
+  photoBufferFromDataUrl,
+  createRateLimiter,
+  MAX_PHOTO_BYTES
+} from './reviews.js';
 const jpegUrl = (size = 1000) => {
   const b = Buffer.alloc(size, 7);
   b[0] = 0xff;
@@ -24,7 +29,8 @@ test('rejeita tipos que não são JPEG, texto e arquivos maiores que o limite', 
   assert.ok(parseReviewPhoto(jpegUrl(MAX_PHOTO_BYTES + 10)).error);
 });
 test('rejeita JPEG falso (assinatura errada)', () => {
-  const fake = 'data:image/jpeg;base64,' + Buffer.alloc(1000, 1).toString('base64');
+  const fake =
+    'data:image/jpeg;base64,' + Buffer.alloc(1000, 1).toString('base64');
   assert.ok(parseReviewPhoto(fake).error);
 });
 test('limite por IP libera de novo depois da janela', () => {
