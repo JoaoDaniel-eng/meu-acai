@@ -8,8 +8,7 @@ function statusOf(item) {
   const cap = Math.max(Number(item.capacity_quantity) || 0, q);
   const min = Number(item.minimum_quantity) || 0;
   const percent = cap > 0 ? Math.max(0, Math.min(100, (q / cap) * 100)) : 0;
-  if (q <= 0)
-    return { key: 'empty', label: 'Esgotado', percent: 0 };
+  if (q <= 0) return { key: 'empty', label: 'Esgotado', percent: 0 };
   if ((min > 0 && q <= min) || percent <= 20)
     return { key: 'low', label: 'Está acabando', percent };
   return { key: 'good', label: 'Estoque bom', percent };
@@ -30,7 +29,12 @@ function notify(message, type = 'ok') {
   el.classList.toggle('error', type === 'error');
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, type === 'error' ? 8000 : 4500);
+  toastTimer = setTimeout(
+    () => {
+      el.hidden = true;
+    },
+    type === 'error' ? 8000 : 4500
+  );
 }
 /* ---------- Diálogo único para todas as ações ---------- */
 function buildField(spec) {
@@ -46,20 +50,16 @@ function buildField(spec) {
       opt.textContent = o.label;
       control.append(opt);
     }
-  }
-  else {
+  } else {
     control = document.createElement('input');
     control.type = spec.type === 'number' ? 'number' : 'text';
     if (spec.type === 'number') {
       control.step = 'any';
       control.inputMode = 'decimal';
-      if (spec.min !== undefined)
-        control.min = spec.min;
+      if (spec.min !== undefined) control.min = spec.min;
     }
-    if (spec.placeholder)
-      control.placeholder = spec.placeholder;
-    if (spec.maxLength)
-      control.maxLength = spec.maxLength;
+    if (spec.placeholder) control.placeholder = spec.placeholder;
+    if (spec.maxLength) control.maxLength = spec.maxLength;
   }
   control.name = spec.name;
   control.required = !!spec.required;
@@ -73,8 +73,7 @@ function buildField(spec) {
     tag.textContent = spec.suffix;
     row.append(control, tag);
     label.append(row);
-  }
-  else {
+  } else {
     label.append(control);
   }
   if (spec.hint) {
@@ -86,8 +85,16 @@ function buildField(spec) {
 }
 /* Abre o diálogo. `onSubmit(values)` pode lançar Error: a mensagem aparece no próprio diálogo
    e o que a pessoa digitou é mantido. Resolve true se concluiu, false se cancelou. */
-function openDialog({ eyebrow, title, description, fields = [], submitLabel = 'Salvar', danger = false, onSubmit }) {
-  return new Promise(resolve => {
+function openDialog({
+  eyebrow,
+  title,
+  description,
+  fields = [],
+  submitLabel = 'Salvar',
+  danger = false,
+  onSubmit
+}) {
+  return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'stock-dialog';
     const form = document.createElement('form');
@@ -106,8 +113,7 @@ function openDialog({ eyebrow, title, description, fields = [], submitLabel = 'S
       p.textContent = description;
       form.append(p);
     }
-    for (const f of fields)
-      form.append(buildField(f));
+    for (const f of fields) form.append(buildField(f));
     const error = document.createElement('p');
     error.className = 'stock-dialog-error';
     error.setAttribute('role', 'alert');
@@ -127,36 +133,35 @@ function openDialog({ eyebrow, title, description, fields = [], submitLabel = 'S
     dialog.append(form);
     document.body.append(dialog);
     let done = false;
-    const finish = value => {
-      if (done)
-        return;
+    const finish = (value) => {
+      if (done) return;
       done = true;
-      if (dialog.open)
-        dialog.close();
+      if (dialog.open) dialog.close();
       dialog.remove();
       resolve(value);
     };
     cancel.addEventListener('click', () => finish(false));
-    dialog.addEventListener('cancel', e => { e.preventDefault(); finish(false); });
-    dialog.addEventListener('click', e => {
-      if (e.target === dialog)
-        finish(false);
+    dialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      finish(false);
+    });
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) finish(false);
     });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       error.textContent = '';
       const values = {};
-      for (const f of fields)
-        values[f.name] = form.elements[f.name].value;
+      for (const f of fields) values[f.name] = form.elements[f.name].value;
       submit.disabled = true;
       const original = submit.textContent;
       submit.textContent = 'Salvando…';
       try {
         await onSubmit(values);
         finish(true);
-      }
-      catch (err) {
-        error.textContent = err.message || 'Não foi possível concluir. Tente novamente.';
+      } catch (err) {
+        error.textContent =
+          err.message || 'Não foi possível concluir. Tente novamente.';
         submit.disabled = false;
         submit.textContent = original;
       }
@@ -165,10 +170,7 @@ function openDialog({ eyebrow, title, description, fields = [], submitLabel = 'S
     const first = form.querySelector('input,select');
     if (first && !danger) {
       first.focus();
-      if (first.select)
-        first.select();
-    }
-    else
-      cancel.focus();
+      if (first.select) first.select();
+    } else cancel.focus();
   });
 }

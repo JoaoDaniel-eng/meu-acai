@@ -2,7 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dailyPushTime, localDateKey, planDailyPush } from './pushSchedule.js';
 
-const settings = { opening_days: '2,3,4,5,6,0', opening_time: '13:30', closing_time: '22:00', push_daily_enabled: 'true', push_daily_time: '16:30' };
+const settings = {
+  opening_days: '2,3,4,5,6,0',
+  opening_time: '13:30',
+  closing_time: '22:00',
+  push_daily_enabled: 'true',
+  push_daily_time: '16:30'
+};
 // São Paulo é UTC-3. 15/11/2026 é domingo (aberto); 16/11 é segunda (fechada nestas configurações).
 const sun = (h, m = 0) => new Date(Date.UTC(2026, 10, 15, h + 3, m));
 
@@ -17,7 +23,11 @@ test('antes do horário: espera, e só olhar de novo no próprio horário', () =
   assert.equal(p.dateKey, '2026-11-15');
 });
 test('no horário e dentro do funcionamento: envia, e só olha de novo na madrugada seguinte', () => {
-  for (const [h, m] of [[16, 30], [17, 0], [21, 14]]) {
+  for (const [h, m] of [
+    [16, 30],
+    [17, 0],
+    [21, 14]
+  ]) {
     const p = planDailyPush(settings, sun(h, m));
     assert.equal(p.action, 'send', `${h}:${m}`);
     assert.equal(p.checkAt.toISOString(), '2026-11-16T03:05:00.000Z');
@@ -34,7 +44,10 @@ test('dia em que a loja não abre não envia', () => {
   assert.match(p.reason, /não abre/);
 });
 test('lembrete desligado no painel não envia', () => {
-  assert.equal(planDailyPush({ ...settings, push_daily_enabled: 'false' }, sun(17)).action, 'skip');
+  assert.equal(
+    planDailyPush({ ...settings, push_daily_enabled: 'false' }, sun(17)).action,
+    'skip'
+  );
 });
 test('loja pausada à mão espera e tenta de novo em 20 min, sem passar do fim da janela', () => {
   const paused = { ...settings, manual_closed: 'true' };
@@ -45,7 +58,11 @@ test('loja pausada à mão espera e tenta de novo em 20 min, sem passar do fim d
   assert.equal(b.checkAt.toISOString(), sun(21, 15).toISOString());
 });
 test('horário do lembrete depois de fechar a loja nunca envia', () => {
-  assert.equal(planDailyPush({ ...settings, push_daily_time: '21:50' }, sun(21, 55)).action, 'skip');
+  assert.equal(
+    planDailyPush({ ...settings, push_daily_time: '21:50' }, sun(21, 55))
+      .action,
+    'skip'
+  );
 });
 test('horário inválido ou ausente volta ao padrão 16:30', () => {
   assert.equal(dailyPushTime({}), '16:30');

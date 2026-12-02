@@ -3,16 +3,14 @@ import assert from 'node:assert/strict';
 import { createAttemptLimiter } from './rateLimit.js';
 test('bloqueia só depois de atingir o máximo', () => {
   const l = createAttemptLimiter({ max: 3, windowMs: 1000 });
-  for (let i = 0; i < 2; i++)
-    l.record('a', 0);
+  for (let i = 0; i < 2; i++) l.record('a', 0);
   assert.equal(l.isBlocked('a', 10), false);
   l.record('a', 20);
   assert.equal(l.isBlocked('a', 30), true);
 });
 test('consultar não conta como tentativa', () => {
   const l = createAttemptLimiter({ max: 2, windowMs: 1000 });
-  for (let i = 0; i < 10; i++)
-    l.isBlocked('a', i);
+  for (let i = 0; i < 10; i++) l.isBlocked('a', i);
   assert.equal(l.isBlocked('a', 20), false);
 });
 test('volta a aceitar quando a janela passa', () => {

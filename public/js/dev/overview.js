@@ -1,11 +1,18 @@
 function fmtUptime(sec) {
-  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  const d = Math.floor(sec / 86400),
+    h = Math.floor((sec % 86400) / 3600),
+    m = Math.floor((sec % 3600) / 60);
   return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
 }
-const pill = (ok, yes = 'OK', no = 'Atenção') => `<span class="dev-pill ${ok ? 'ok' : 'bad'}">${ok ? yes : no}</span>`;
+const pill = (ok, yes = 'OK', no = 'Atenção') =>
+  `<span class="dev-pill ${ok ? 'ok' : 'bad'}">${ok ? yes : no}</span>`;
 async function loadOverview() {
-  const o = await api('/overview'), db = o.database, s = o.server, c = o.counts;
-  const latencyClass = db.latencyMs > 1500 ? 'bad' : db.latencyMs > 400 ? 'warn' : 'ok';
+  const o = await api('/overview'),
+    db = o.database,
+    s = o.server,
+    c = o.counts;
+  const latencyClass =
+    db.latencyMs > 1500 ? 'bad' : db.latencyMs > 400 ? 'warn' : 'ok';
   $('#overview-content').innerHTML = `
     <div class="stats-grid">
       <article class="stat-card"><span>Banco de dados</span><strong>${pill(db.ok, 'Conectado', 'Fora do ar')}</strong><small>Resposta em <b class="dev-${latencyClass}">${db.latencyMs} ms</b>${db.size ? ' · ' + esc(db.size) : ''}</small></article>
@@ -19,10 +26,17 @@ async function loadOverview() {
     <p class="muted">Em uso: ${db.pool.total - db.pool.idle} · ociosas: ${db.pool.idle} · esperando: ${db.pool.waiting}${db.version ? ' · ' + esc(db.version) : ''}</p>
     <h3>Configuração do servidor</h3>
     <p class="muted">Só mostra se a variável existe; os valores secretos nunca saem do servidor.</p>
-    <div class="table-wrap"><table><thead><tr><th>Variável</th><th>Situação</th><th>Observação</th></tr></thead><tbody>${o.config.map(x => `<tr><td class="dev-mono">${esc(x.name)}</td><td>${pill(x.ok, 'OK', 'Pendente')}</td><td>${esc(x.note || '')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>Variável</th><th>Situação</th><th>Observação</th></tr></thead><tbody>${o.config.map((x) => `<tr><td class="dev-mono">${esc(x.name)}</td><td>${pill(x.ok, 'OK', 'Pendente')}</td><td>${esc(x.note || '')}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted">Atualizado às ${new Date(s.now).toLocaleTimeString('pt-BR')}.</p>`;
   const go = $('#overview-content').querySelector('[data-go-errors]');
   if (go)
-    go.addEventListener('click', e => { e.preventDefault(); switchTab('errors'); });
+    go.addEventListener('click', (e) => {
+      e.preventDefault();
+      switchTab('errors');
+    });
 }
-$('#overview-refresh').addEventListener('click', () => loadOverview().then(() => say('Visão geral atualizada.')).catch(e => say(e.message)));
+$('#overview-refresh').addEventListener('click', () =>
+  loadOverview()
+    .then(() => say('Visão geral atualizada.'))
+    .catch((e) => say(e.message))
+);

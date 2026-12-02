@@ -142,32 +142,88 @@ CREATE TABLE IF NOT EXISTS marketing_campaigns (
 CREATE INDEX IF NOT EXISTS marketing_campaigns_created_idx ON marketing_campaigns(created_at DESC);
 `;
 const products = [
-  { name: 'Açaí tradicional', description: 'Monte do seu jeito com acompanhamentos e caldas.', sizes: [['300 ml', 1200], ['400 ml', 1600], ['500 ml', 1900], ['700 ml', 2300], ['Pote de 1 litro', 3800], ['1 copo especial', 3500]] }
+  {
+    name: 'Açaí tradicional',
+    description: 'Monte do seu jeito com acompanhamentos e caldas.',
+    sizes: [
+      ['300 ml', 1200],
+      ['400 ml', 1600],
+      ['500 ml', 1900],
+      ['700 ml', 2300],
+      ['Pote de 1 litro', 3800],
+      ['1 copo especial', 3500]
+    ]
+  }
 ];
 const options = [
-  ...['Paçoca', 'Granola', 'Amendoim', 'Granulado', 'Flocos de arroz', 'Chocobool', 'Sucrilhos', 'Leite em pó', 'Aveia', 'Jujuba'].map((name, i) => ({ name, category: 'topping', price: 0, sort: i })),
-  ...['Morango', 'Chocolate', 'Menta', 'Uva', 'Banana caramelizada', 'Maracujá'].map((name, i) => ({ name, category: 'syrup', price: 0, sort: i })),
-  ...[['Nutella', 600], ['Creme de paçoca', 600], ['Creme de avelã', 500], ['Creme de beijinho', 600], ['Ovomaltine', 500], ['Doce de leite', 400], ['Gotas de chocolate', 300]].map(([name, price], i) => ({ name, category: 'extra', price, sort: i })),
-  ...[['Mousse de maracujá', 500], ['Mousse de morango', 500], ['Mousse de limão', 500]].map(([name, price], i) => ({ name, category: 'mousse', price, sort: i }))
+  ...[
+    'Paçoca',
+    'Granola',
+    'Amendoim',
+    'Granulado',
+    'Flocos de arroz',
+    'Chocobool',
+    'Sucrilhos',
+    'Leite em pó',
+    'Aveia',
+    'Jujuba'
+  ].map((name, i) => ({ name, category: 'topping', price: 0, sort: i })),
+  ...[
+    'Morango',
+    'Chocolate',
+    'Menta',
+    'Uva',
+    'Banana caramelizada',
+    'Maracujá'
+  ].map((name, i) => ({ name, category: 'syrup', price: 0, sort: i })),
+  ...[
+    ['Nutella', 600],
+    ['Creme de paçoca', 600],
+    ['Creme de avelã', 500],
+    ['Creme de beijinho', 600],
+    ['Ovomaltine', 500],
+    ['Doce de leite', 400],
+    ['Gotas de chocolate', 300]
+  ].map(([name, price], i) => ({ name, category: 'extra', price, sort: i })),
+  ...[
+    ['Mousse de maracujá', 500],
+    ['Mousse de morango', 500],
+    ['Mousse de limão', 500]
+  ].map(([name, price], i) => ({ name, category: 'mousse', price, sort: i }))
 ];
 // Taxas provisórias por faixas de distância a partir do Cruzeiro (Vale do Paquequer).
 // A lista foi reduzida para bairros próximos; confirme a distância pela rota antes de ativar vendas.
 const zones = [
   ['Cruzeiro', 500],
-  ['Pessegueiros', 1000], ['Andradas', 1000], ['Santa Rita', 1000], ['Campo Limpo', 1000],
-  ['Providência', 1500], ['Ponte Nova', 1500], ['Granja Mafra', 1500]
+  ['Pessegueiros', 1000],
+  ['Andradas', 1000],
+  ['Santa Rita', 1000],
+  ['Campo Limpo', 1000],
+  ['Providência', 1500],
+  ['Ponte Nova', 1500],
+  ['Granja Mafra', 1500]
 ];
 export async function initializeDatabase() {
   const db = getPool();
   await db.query(schema);
   await db.query('DROP TABLE IF EXISTS admin_login_attempts');
   // Momento da última troca de senha: tokens emitidos antes dela deixam de valer (ver services/sessionVersion.js).
-  await db.query('ALTER TABLE admins ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ');
-  await db.query('ALTER TABLE developers ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ');
+  await db.query(
+    'ALTER TABLE admins ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ'
+  );
+  await db.query(
+    'ALTER TABLE developers ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ'
+  );
   // Auditoria compartilhada: 'admin' (painel da loja) ou 'dev' (painel do desenvolvedor). Linhas antigas viram 'admin'.
-  await db.query("ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS actor VARCHAR(10) NOT NULL DEFAULT 'admin'");
-  await db.query("ALTER TABLE products ADD COLUMN IF NOT EXISTS product_type VARCHAR(20) NOT NULL DEFAULT 'traditional'");
-  await db.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT');
+  await db.query(
+    "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS actor VARCHAR(10) NOT NULL DEFAULT 'admin'"
+  );
+  await db.query(
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS product_type VARCHAR(20) NOT NULL DEFAULT 'traditional'"
+  );
+  await db.query(
+    'ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT'
+  );
   // Sorvetes: bancos antigos só aceitavam 'traditional' e 'truffled'. Troca a regra só se ela ainda não conhecer 'ice_cream'.
   await db.query(`DO $$ DECLARE c RECORD; BEGIN
     FOR c IN SELECT conname FROM pg_constraint WHERE conrelid='products'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%product_type%' AND pg_get_constraintdef(oid) NOT LIKE '%ice_cream%' LOOP
@@ -178,18 +234,42 @@ export async function initializeDatabase() {
   await db.query('ALTER TABLE reviews ADD COLUMN IF NOT EXISTS photo TEXT');
   // Fotos novas ficam no armazenamento de arquivos (Cloudinary); o banco guarda só o endereço.
   await db.query('ALTER TABLE reviews ADD COLUMN IF NOT EXISTS photo_url TEXT');
-  await db.query('ALTER TABLE reviews ADD COLUMN IF NOT EXISTS photo_public_id TEXT');
-  await db.query('ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS purchase_total NUMERIC(14,2) NOT NULL DEFAULT 0');
-  await db.query('ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS capacity_quantity NUMERIC(14,3) NOT NULL DEFAULT 0');
-  await db.query('UPDATE inventory_items SET capacity_quantity=quantity WHERE capacity_quantity=0 AND quantity>0');
-  await db.query('ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS consumption_quantity NUMERIC(14,3)');
-  await db.query('ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS consumption_unit VARCHAR(10)');
-  await db.query('ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS unit_cost NUMERIC(14,4) NOT NULL DEFAULT 0');
-  await db.query('ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS reason TEXT');
-  await db.query('ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS supplier VARCHAR(160)');
-  await db.query('ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS order_id BIGINT REFERENCES orders(id) ON DELETE SET NULL');
-  await db.query('ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(180)');
-  await db.query('CREATE UNIQUE INDEX IF NOT EXISTS inventory_movements_idempotency_uidx ON inventory_movements(idempotency_key) WHERE idempotency_key IS NOT NULL');
+  await db.query(
+    'ALTER TABLE reviews ADD COLUMN IF NOT EXISTS photo_public_id TEXT'
+  );
+  await db.query(
+    'ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS purchase_total NUMERIC(14,2) NOT NULL DEFAULT 0'
+  );
+  await db.query(
+    'ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS capacity_quantity NUMERIC(14,3) NOT NULL DEFAULT 0'
+  );
+  await db.query(
+    'UPDATE inventory_items SET capacity_quantity=quantity WHERE capacity_quantity=0 AND quantity>0'
+  );
+  await db.query(
+    'ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS consumption_quantity NUMERIC(14,3)'
+  );
+  await db.query(
+    'ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS consumption_unit VARCHAR(10)'
+  );
+  await db.query(
+    'ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS unit_cost NUMERIC(14,4) NOT NULL DEFAULT 0'
+  );
+  await db.query(
+    'ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS reason TEXT'
+  );
+  await db.query(
+    'ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS supplier VARCHAR(160)'
+  );
+  await db.query(
+    'ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS order_id BIGINT REFERENCES orders(id) ON DELETE SET NULL'
+  );
+  await db.query(
+    'ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(180)'
+  );
+  await db.query(
+    'CREATE UNIQUE INDEX IF NOT EXISTS inventory_movements_idempotency_uidx ON inventory_movements(idempotency_key) WHERE idempotency_key IS NOT NULL'
+  );
   // Vincula automaticamente itens cujo nome corresponde exatamente a um acompanhamento existente.
   await db.query(`WITH candidates AS (
     SELECT DISTINCT ON (o.id) i.id AS item_id,o.id AS option_id
@@ -222,25 +302,57 @@ export async function initializeDatabase() {
     USING ranked_products rp
     WHERE p.id = rp.id AND rp.id <> rp.keeper_id
   `);
-  await db.query('CREATE UNIQUE INDEX IF NOT EXISTS products_name_normalized_uidx ON products (LOWER(TRIM(name)))');
+  await db.query(
+    'CREATE UNIQUE INDEX IF NOT EXISTS products_name_normalized_uidx ON products (LOWER(TRIM(name)))'
+  );
   // Compatibilidade com bancos já existentes: adiciona a forma de pagamento sem apagar pedidos.
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id BIGINT REFERENCES customers(id) ON DELETE SET NULL");
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id BIGINT REFERENCES customers(id) ON DELETE SET NULL'
+  );
   // Estoque por unidade (trufados): NULL = sem controle. O pedido guarda o que reservou para devolver no cancelamento.
-  await db.query('ALTER TABLE product_sizes ADD COLUMN IF NOT EXISTS stock_quantity INTEGER CHECK (stock_quantity IS NULL OR stock_quantity >= 0)');
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS unit_stock JSONB NOT NULL DEFAULT '{}'::jsonb");
-  await db.query("ALTER TABLE customers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
-  await db.query("ALTER TABLE customers ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40) NOT NULL DEFAULT 'A combinar'");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS change_for VARCHAR(30)");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(40)");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_cents INTEGER NOT NULL DEFAULT 0");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS combo_discount_cents INTEGER NOT NULL DEFAULT 0");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_minutes_min INTEGER NOT NULL DEFAULT 35");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_minutes_max INTEGER NOT NULL DEFAULT 55");
+  await db.query(
+    'ALTER TABLE product_sizes ADD COLUMN IF NOT EXISTS stock_quantity INTEGER CHECK (stock_quantity IS NULL OR stock_quantity >= 0)'
+  );
+  await db.query(
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS unit_stock JSONB NOT NULL DEFAULT '{}'::jsonb"
+  );
+  await db.query(
+    'ALTER TABLE customers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()'
+  );
+  await db.query(
+    'ALTER TABLE customers ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE'
+  );
+  await db.query(
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40) NOT NULL DEFAULT 'A combinar'"
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS change_for VARCHAR(30)'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(40)'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_cents INTEGER NOT NULL DEFAULT 0'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS combo_discount_cents INTEGER NOT NULL DEFAULT 0'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_minutes_min INTEGER NOT NULL DEFAULT 35'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_minutes_max INTEGER NOT NULL DEFAULT 55'
+  );
   // Colher: spoon_quantity = quantas colheres o cliente pediu; spoon_cents = quanto foi cobrado; needs_spoon = quantidade > 0.
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS needs_spoon BOOLEAN NOT NULL DEFAULT FALSE");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS spoon_cents INTEGER NOT NULL DEFAULT 0");
-  await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS spoon_quantity INTEGER NOT NULL DEFAULT 0");
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS needs_spoon BOOLEAN NOT NULL DEFAULT FALSE'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS spoon_cents INTEGER NOT NULL DEFAULT 0'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS spoon_quantity INTEGER NOT NULL DEFAULT 0'
+  );
   // Retirada na loja: bancos antigos só aceitavam 'delivery'. Troca a regra uma única vez (só se ainda for a antiga).
   await db.query(`DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='orders'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%fulfillment%' AND pg_get_constraintdef(oid) NOT LIKE '%pickup%') THEN
@@ -256,56 +368,150 @@ export async function initializeDatabase() {
     END IF;
   END $$`);
   // Pedidos feitos quando a colher era só Sim/Não (1 colher) passam a ter quantidade 1.
-  await db.query("UPDATE orders SET spoon_quantity=1 WHERE needs_spoon AND spoon_quantity=0");
+  await db.query(
+    'UPDATE orders SET spoon_quantity=1 WHERE needs_spoon AND spoon_quantity=0'
+  );
   // Cupom de boas-vindas (5% na primeira compra, uso único): fica na tabela coupons, ligado a uma conta de cliente.
   // used_order_id é só um número (sem chave estrangeira) para o backup poder restaurar cupons antes dos pedidos.
-  await db.query("ALTER TABLE coupons ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'manual'");
-  await db.query("ALTER TABLE coupons ADD COLUMN IF NOT EXISTS customer_id BIGINT REFERENCES customers(id) ON DELETE CASCADE");
-  await db.query("ALTER TABLE coupons ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ");
-  await db.query("ALTER TABLE coupons ADD COLUMN IF NOT EXISTS used_order_id BIGINT");
-  await db.query("CREATE UNIQUE INDEX IF NOT EXISTS coupons_one_welcome_per_customer_uidx ON coupons(customer_id) WHERE kind='welcome'");
+  await db.query(
+    "ALTER TABLE coupons ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'manual'"
+  );
+  await db.query(
+    'ALTER TABLE coupons ADD COLUMN IF NOT EXISTS customer_id BIGINT REFERENCES customers(id) ON DELETE CASCADE'
+  );
+  await db.query(
+    'ALTER TABLE coupons ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ'
+  );
+  await db.query(
+    'ALTER TABLE coupons ADD COLUMN IF NOT EXISTS used_order_id BIGINT'
+  );
+  await db.query(
+    "CREATE UNIQUE INDEX IF NOT EXISTS coupons_one_welcome_per_customer_uidx ON coupons(customer_id) WHERE kind='welcome'"
+  );
   for (const [key, value] of Object.entries({
-    manual_closed: 'false', store_name: 'Açaí da Roça', whatsapp_number: process.env.WHATSAPP_NUMBER || '5521969081157',
-    timezone: 'America/Sao_Paulo', opening_days: '2,3,4,5,6,0', opening_time: '13:30', closing_time: '22:00',
-    minimum_schedule_minutes: '30', max_free_toppings: '5', combo_min_items: '2', combo_discount_percent: '0', free_delivery_min: '0', estimated_minutes_min: '35', estimated_minutes_max: '55',
-    push_daily_enabled: 'true', push_daily_time: '16:30'
+    manual_closed: 'false',
+    store_name: 'Açaí da Roça',
+    whatsapp_number: process.env.WHATSAPP_NUMBER || '5521969081157',
+    timezone: 'America/Sao_Paulo',
+    opening_days: '2,3,4,5,6,0',
+    opening_time: '13:30',
+    closing_time: '22:00',
+    minimum_schedule_minutes: '30',
+    max_free_toppings: '5',
+    combo_min_items: '2',
+    combo_discount_percent: '0',
+    free_delivery_min: '0',
+    estimated_minutes_min: '35',
+    estimated_minutes_max: '55',
+    push_daily_enabled: 'true',
+    push_daily_time: '16:30'
   }))
-    await db.query('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING', [key, value]);
+    await db.query(
+      'INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',
+      [key, value]
+    );
   // A loja não quer o desconto de combo: desliga uma única vez (0%). Se ela quiser religar depois, é só definir no painel: esta regra não roda de novo.
-  const comboOff = await db.query("INSERT INTO settings(key,value) VALUES('combo_disabled_v1','1') ON CONFLICT(key) DO NOTHING RETURNING key");
+  const comboOff = await db.query(
+    "INSERT INTO settings(key,value) VALUES('combo_disabled_v1','1') ON CONFLICT(key) DO NOTHING RETURNING key"
+  );
   if (comboOff.rowCount)
-    await db.query("UPDATE settings SET value='0' WHERE key='combo_discount_percent'");
+    await db.query(
+      "UPDATE settings SET value='0' WHERE key='combo_discount_percent'"
+    );
   for (const product of products) {
-    let productId = (await db.query('SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1)) ORDER BY id LIMIT 1', [product.name])).rows[0]?.id;
+    let productId = (
+      await db.query(
+        'SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1)) ORDER BY id LIMIT 1',
+        [product.name]
+      )
+    ).rows[0]?.id;
     if (!productId)
-      productId = (await db.query('INSERT INTO products(name,description,sort_order) VALUES($1,$2,0) RETURNING id', [product.name, product.description])).rows[0].id;
+      productId = (
+        await db.query(
+          'INSERT INTO products(name,description,sort_order) VALUES($1,$2,0) RETURNING id',
+          [product.name, product.description]
+        )
+      ).rows[0].id;
     for (const [name, price] of product.sizes)
-      await db.query('INSERT INTO product_sizes(product_id,name,price_cents) VALUES($1,$2,$3) ON CONFLICT(product_id,name) DO NOTHING', [productId, name, price]);
+      await db.query(
+        'INSERT INTO product_sizes(product_id,name,price_cents) VALUES($1,$2,$3) ON CONFLICT(product_id,name) DO NOTHING',
+        [productId, name, price]
+      );
   }
   // Sabores trufados são produtos independentes: o tamanho já determina o preço e não aceita adicionais.
-  const truffledFlavors = ['Morango com Chocolate', 'Ninho com Chocolate', 'Ninho com Morango', 'Ninho com Maracujá', 'Ninho com Paçoca'];
+  const truffledFlavors = [
+    'Morango com Chocolate',
+    'Ninho com Chocolate',
+    'Ninho com Morango',
+    'Ninho com Maracujá',
+    'Ninho com Paçoca'
+  ];
   for (const [index, flavor] of truffledFlavors.entries()) {
-    let productId = (await db.query("SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1))", [flavor])).rows[0]?.id;
+    let productId = (
+      await db.query(
+        'SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1))',
+        [flavor]
+      )
+    ).rows[0]?.id;
     if (!productId)
-      productId = (await db.query("INSERT INTO products(name,description,product_type,sort_order) VALUES($1,$2,'truffled',$3) RETURNING id", [flavor, 'Receita predefinida de açaí trufado.', 100 + index])).rows[0].id;
+      productId = (
+        await db.query(
+          "INSERT INTO products(name,description,product_type,sort_order) VALUES($1,$2,'truffled',$3) RETURNING id",
+          [flavor, 'Receita predefinida de açaí trufado.', 100 + index]
+        )
+      ).rows[0].id;
     else
-      await db.query("UPDATE products SET product_type='truffled' WHERE id=$1", [productId]);
-    for (const [sizeName, price] of [['400 ml', 2000], ['500 ml', 2500]])
-      await db.query('INSERT INTO product_sizes(product_id,name,price_cents,sort_order) VALUES($1,$2,$3,$4) ON CONFLICT(product_id,name) DO NOTHING', [productId, sizeName, price, sizeName === '400 ml' ? 0 : 1]);
+      await db.query(
+        "UPDATE products SET product_type='truffled' WHERE id=$1",
+        [productId]
+      );
+    for (const [sizeName, price] of [
+      ['400 ml', 2000],
+      ['500 ml', 2500]
+    ])
+      await db.query(
+        'INSERT INTO product_sizes(product_id,name,price_cents,sort_order) VALUES($1,$2,$3,$4) ON CONFLICT(product_id,name) DO NOTHING',
+        [productId, sizeName, price, sizeName === '400 ml' ? 0 : 1]
+      );
   }
   // Sorvetes: sabores são produtos próprios (como os trufados), com os mesmos tamanhos e preços do açaí tradicional.
   // Só são criados uma vez (marcador em settings): depois disso o painel manda, e um sabor excluído não volta no reinício.
-  const iceCreamSeed = await db.query("INSERT INTO settings(key,value) VALUES('ice_cream_seed_v1','1') ON CONFLICT(key) DO NOTHING RETURNING key");
+  const iceCreamSeed = await db.query(
+    "INSERT INTO settings(key,value) VALUES('ice_cream_seed_v1','1') ON CONFLICT(key) DO NOTHING RETURNING key"
+  );
   if (iceCreamSeed.rowCount) {
-    const baseProduct = (await db.query("SELECT id FROM products WHERE product_type='traditional' ORDER BY sort_order,id LIMIT 1")).rows[0]?.id;
-    for (const [index, flavor] of ['Sorvete de Pistache', 'Sorvete de Flocos', 'Sorvete de Ninho Trufado'].entries()) {
-      if ((await db.query('SELECT 1 FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1))', [flavor])).rowCount)
+    const baseProduct = (
+      await db.query(
+        "SELECT id FROM products WHERE product_type='traditional' ORDER BY sort_order,id LIMIT 1"
+      )
+    ).rows[0]?.id;
+    for (const [index, flavor] of [
+      'Sorvete de Pistache',
+      'Sorvete de Flocos',
+      'Sorvete de Ninho Trufado'
+    ].entries()) {
+      if (
+        (
+          await db.query(
+            'SELECT 1 FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1))',
+            [flavor]
+          )
+        ).rowCount
+      )
         continue;
-      const productId = (await db.query("INSERT INTO products(name,description,product_type,sort_order) VALUES($1,$2,'ice_cream',$3) RETURNING id", [flavor, 'Sorvete cremoso, no tamanho que você quiser.', 200 + index])).rows[0].id;
+      const productId = (
+        await db.query(
+          "INSERT INTO products(name,description,product_type,sort_order) VALUES($1,$2,'ice_cream',$3) RETURNING id",
+          [flavor, 'Sorvete cremoso, no tamanho que você quiser.', 200 + index]
+        )
+      ).rows[0].id;
       if (baseProduct)
-        await db.query(`INSERT INTO product_sizes(product_id,name,price_cents,active,sort_order)
+        await db.query(
+          `INSERT INTO product_sizes(product_id,name,price_cents,active,sort_order)
           SELECT $1,name,price_cents,active,(ROW_NUMBER() OVER (ORDER BY sort_order,id))-1 FROM product_sizes WHERE product_id=$2
-          ON CONFLICT(product_id,name) DO NOTHING`, [productId, baseProduct]);
+          ON CONFLICT(product_id,name) DO NOTHING`,
+          [productId, baseProduct]
+        );
     }
   }
   // Troca pontual solicitada pela loja: cria o sabor Creme com a foto do Ninho e desativa o Ninho apenas nesta migração.
@@ -313,27 +519,65 @@ export async function initializeDatabase() {
   const cremeSwap = await db.connect();
   try {
     await cremeSwap.query('BEGIN');
-    await cremeSwap.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['ice_cream_creme_swap_v1']);
-    const alreadyApplied = await cremeSwap.query('SELECT 1 FROM settings WHERE key=$1', ['ice_cream_creme_swap_v1']);
+    await cremeSwap.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      'ice_cream_creme_swap_v1'
+    ]);
+    const alreadyApplied = await cremeSwap.query(
+      'SELECT 1 FROM settings WHERE key=$1',
+      ['ice_cream_creme_swap_v1']
+    );
     if (!alreadyApplied.rowCount) {
       const flavorName = 'Sorvete de Creme';
       const imageUrl = '/images/sorvete-ninho-trufado-copo-card.webp';
-      const existing = await cremeSwap.query('SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1)) ORDER BY id LIMIT 1', [flavorName]);
+      const existing = await cremeSwap.query(
+        'SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1)) ORDER BY id LIMIT 1',
+        [flavorName]
+      );
       let productId;
       if (existing.rowCount) {
         productId = existing.rows[0].id;
-        await cremeSwap.query("UPDATE products SET product_type='ice_cream',image_url=$1,active=TRUE WHERE id=$2", [imageUrl, productId]);
+        await cremeSwap.query(
+          "UPDATE products SET product_type='ice_cream',image_url=$1,active=TRUE WHERE id=$2",
+          [imageUrl, productId]
+        );
       } else {
-        const order = (await cremeSwap.query("SELECT COALESCE(MAX(sort_order),199)+1 AS next FROM products WHERE product_type='ice_cream'")).rows[0].next;
-        productId = (await cremeSwap.query("INSERT INTO products(name,description,product_type,image_url,sort_order) VALUES($1,$2,'ice_cream',$3,$4) RETURNING id", [flavorName, 'Sorvete cremoso, no tamanho que você quiser.', imageUrl, order])).rows[0].id;
+        const order = (
+          await cremeSwap.query(
+            "SELECT COALESCE(MAX(sort_order),199)+1 AS next FROM products WHERE product_type='ice_cream'"
+          )
+        ).rows[0].next;
+        productId = (
+          await cremeSwap.query(
+            "INSERT INTO products(name,description,product_type,image_url,sort_order) VALUES($1,$2,'ice_cream',$3,$4) RETURNING id",
+            [
+              flavorName,
+              'Sorvete cremoso, no tamanho que você quiser.',
+              imageUrl,
+              order
+            ]
+          )
+        ).rows[0].id;
       }
-      const baseProduct = (await cremeSwap.query("SELECT id FROM products WHERE product_type='traditional' ORDER BY sort_order,id LIMIT 1")).rows[0]?.id;
+      const baseProduct = (
+        await cremeSwap.query(
+          "SELECT id FROM products WHERE product_type='traditional' ORDER BY sort_order,id LIMIT 1"
+        )
+      ).rows[0]?.id;
       if (baseProduct)
-        await cremeSwap.query(`INSERT INTO product_sizes(product_id,name,price_cents,active,sort_order)
+        await cremeSwap.query(
+          `INSERT INTO product_sizes(product_id,name,price_cents,active,sort_order)
           SELECT $1,name,price_cents,active,(ROW_NUMBER() OVER (ORDER BY sort_order,id))-1 FROM product_sizes WHERE product_id=$2
-          ON CONFLICT(product_id,name) DO NOTHING`, [productId, baseProduct]);
-      await cremeSwap.query("UPDATE products SET active=FALSE WHERE LOWER(TRIM(name))=LOWER(TRIM($1))", ['Sorvete de Ninho Trufado']);
-      await cremeSwap.query("INSERT INTO settings(key,value) VALUES($1,'1') ON CONFLICT(key) DO NOTHING", ['ice_cream_creme_swap_v1']);
+          ON CONFLICT(product_id,name) DO NOTHING`,
+          [productId, baseProduct]
+        );
+      await cremeSwap.query(
+        'UPDATE products SET active=FALSE WHERE LOWER(TRIM(name))=LOWER(TRIM($1))',
+        ['Sorvete de Ninho Trufado']
+      );
+      await cremeSwap.query(
+        "INSERT INTO settings(key,value) VALUES($1,'1') ON CONFLICT(key) DO NOTHING",
+        ['ice_cream_creme_swap_v1']
+      );
     }
     await cremeSwap.query('COMMIT');
   } catch (error) {
@@ -343,29 +587,55 @@ export async function initializeDatabase() {
     cremeSwap.release();
   }
   for (const item of options)
-    await db.query('INSERT INTO options(name,category,price_cents,sort_order) VALUES($1,$2,$3,$4) ON CONFLICT(name,category) DO NOTHING', [item.name, item.category, item.price, item.sort]);
+    await db.query(
+      'INSERT INTO options(name,category,price_cents,sort_order) VALUES($1,$2,$3,$4) ON CONFLICT(name,category) DO NOTHING',
+      [item.name, item.category, item.price, item.sort]
+    );
   // Desativa zonas antigas de demonstração que não pertencem à área de entrega solicitada.
-  await db.query("UPDATE delivery_zones SET active=FALSE WHERE name = ANY($1::text[])", [['Centro', 'Alto', 'Várzea', 'Agriões', 'Barra do Imbuí']]);
+  await db.query(
+    'UPDATE delivery_zones SET active=FALSE WHERE name = ANY($1::text[])',
+    [['Centro', 'Alto', 'Várzea', 'Agriões', 'Barra do Imbuí']]
+  );
   // Bairros iniciais só entram em banco novo (tabela vazia). Depois disso o painel manda: taxas editadas,
   // bairros desativados e bairros excluídos não voltam ao padrão a cada reinício ou deploy.
   if (!(await db.query('SELECT 1 FROM delivery_zones LIMIT 1')).rowCount)
     for (const [name, fee] of zones)
-      await db.query('INSERT INTO delivery_zones(name,fee_cents) VALUES($1,$2) ON CONFLICT(name) DO NOTHING', [name, fee]);
+      await db.query(
+        'INSERT INTO delivery_zones(name,fee_cents) VALUES($1,$2) ON CONFLICT(name) DO NOTHING',
+        [name, fee]
+      );
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
-    await db.query('INSERT INTO admins(email,password_hash) VALUES($1,$2) ON CONFLICT(email) DO NOTHING', [process.env.ADMIN_EMAIL.toLowerCase(), hash]);
+    await db.query(
+      'INSERT INTO admins(email,password_hash) VALUES($1,$2) ON CONFLICT(email) DO NOTHING',
+      [process.env.ADMIN_EMAIL.toLowerCase(), hash]
+    );
   }
   // Conta do desenvolvedor (painel /dev): vem só das variáveis DEV_EMAIL e DEV_PASSWORD. Trocar a senha na variável atualiza a conta.
   if (process.env.DEV_EMAIL && process.env.DEV_PASSWORD) {
     const devEmail = process.env.DEV_EMAIL.trim().toLowerCase();
     if (process.env.DEV_PASSWORD.length < 10)
-      console.warn('DEV_PASSWORD precisa ter pelo menos 10 caracteres: conta do desenvolvedor não criada.');
+      console.warn(
+        'DEV_PASSWORD precisa ter pelo menos 10 caracteres: conta do desenvolvedor não criada.'
+      );
     else {
-      const current = (await db.query('SELECT password_hash FROM developers WHERE email=$1', [devEmail])).rows[0];
+      const current = (
+        await db.query('SELECT password_hash FROM developers WHERE email=$1', [
+          devEmail
+        ])
+      ).rows[0];
       if (!current)
-        await db.query('INSERT INTO developers(email,password_hash) VALUES($1,$2)', [devEmail, await bcrypt.hash(process.env.DEV_PASSWORD, 12)]);
-      else if (!(await bcrypt.compare(process.env.DEV_PASSWORD, current.password_hash)))
-        await db.query('UPDATE developers SET password_hash=$2, password_changed_at=NOW() WHERE email=$1', [devEmail, await bcrypt.hash(process.env.DEV_PASSWORD, 12)]);
+        await db.query(
+          'INSERT INTO developers(email,password_hash) VALUES($1,$2)',
+          [devEmail, await bcrypt.hash(process.env.DEV_PASSWORD, 12)]
+        );
+      else if (
+        !(await bcrypt.compare(process.env.DEV_PASSWORD, current.password_hash))
+      )
+        await db.query(
+          'UPDATE developers SET password_hash=$2, password_changed_at=NOW() WHERE email=$1',
+          [devEmail, await bcrypt.hash(process.env.DEV_PASSWORD, 12)]
+        );
     }
   }
   console.log('Banco de dados inicializado.');

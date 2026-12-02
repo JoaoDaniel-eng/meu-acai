@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateEmail, validatePassword, normalizeEmail, likePattern, clampLimit } from './devAccounts.js';
+import {
+  validateEmail,
+  validatePassword,
+  normalizeEmail,
+  likePattern,
+  clampLimit
+} from './devAccounts.js';
 test('e-mail é normalizado e validado', () => {
   assert.equal(normalizeEmail('  Dona@Loja.COM '), 'dona@loja.com');
-  assert.deepEqual(validateEmail(' Dona@Loja.com '), { email: 'dona@loja.com' });
+  assert.deepEqual(validateEmail(' Dona@Loja.com '), {
+    email: 'dona@loja.com'
+  });
   assert.ok(validateEmail('sem-arroba').error);
   assert.ok(validateEmail('a@b').error);
   assert.ok(validateEmail('').error);

@@ -1,6 +1,6 @@
 // Preço do pedido: uma única fonte de verdade para criar pedido, editar pedido e validar cupom.
 // Tudo em centavos (inteiros). Funções puras: não acessam banco nem Express, então são fáceis de testar.
-import { calculateComboDiscount } from "./promotions.js";
+import { calculateComboDiscount } from './promotions.js';
 
 // Acima disso o pedido é recusado (R$ 20.000,00).
 export const MAX_ORDER_SUBTOTAL_CENTS = 2000000;
@@ -12,18 +12,18 @@ export const MAX_SPOONS = 10;
 // Lê a quantidade de colheres vinda do navegador. Devolve um inteiro de 0 a MAX_SPOONS, ou null se for inválida.
 // `legacyNeedsSpoon` aceita o campo antigo needsSpoon ('yes'/'no'), para quem ainda estiver com o site em cache: 'yes' = 1 colher.
 export function parseSpoonQuantity(quantity, legacyNeedsSpoon) {
-  if (quantity === undefined || quantity === null || quantity === "") {
+  if (quantity === undefined || quantity === null || quantity === '') {
     if (
       legacyNeedsSpoon === undefined ||
       legacyNeedsSpoon === null ||
-      legacyNeedsSpoon === "no" ||
+      legacyNeedsSpoon === 'no' ||
       legacyNeedsSpoon === false
     )
       return 0;
-    return legacyNeedsSpoon === "yes" || legacyNeedsSpoon === true ? 1 : null;
+    return legacyNeedsSpoon === 'yes' || legacyNeedsSpoon === true ? 1 : null;
   }
-  if (typeof quantity !== "number" && typeof quantity !== "string") return null;
-  if (typeof quantity === "string" && quantity.trim() === "") return null;
+  if (typeof quantity !== 'number' && typeof quantity !== 'string') return null;
+  if (typeof quantity === 'string' && quantity.trim() === '') return null;
   const n = Number(quantity);
   return Number.isInteger(n) && n >= 0 && n <= MAX_SPOONS ? n : null;
 }
@@ -33,7 +33,7 @@ export function parseSpoonQuantity(quantity, legacyNeedsSpoon) {
 // Ex.: adicional de R$ 4,00 → 1 camada = R$ 4,00 · 2 = R$ 7,00 · 3 = R$ 10,00 · 4 = R$ 13,00.
 export const MAX_OPTION_LAYERS = 20;
 export const LAYER_DISCOUNT_CENTS = 100;
-export const LAYERED_CATEGORIES = ["topping", "syrup", "extra", "mousse"];
+export const LAYERED_CATEGORIES = ['topping', 'syrup', 'extra', 'mousse'];
 
 export function optionLayerPriceCents(unitPriceCents, layers = 1) {
   const base = Math.max(0, Number(unitPriceCents) || 0);
@@ -45,12 +45,12 @@ export function optionLayerPriceCents(unitPriceCents, layers = 1) {
 // {} quando não veio nada, ou null se o formato for inválido.
 export function parseOptionLayers(raw) {
   if (raw === undefined || raw === null) return {};
-  if (typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
   const clean = {};
   for (const [key, value] of Object.entries(raw)) {
     if (!/^\d+$/.test(key)) return null;
-    if (typeof value !== "number" && typeof value !== "string") return null;
-    if (typeof value === "string" && !/^\d+$/.test(value.trim())) return null;
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    if (typeof value === 'string' && !/^\d+$/.test(value.trim())) return null;
     const n = Number(value);
     if (!Number.isInteger(n) || n < 1 || n > MAX_OPTION_LAYERS) return null;
     clean[Number(key)] = n;
@@ -62,15 +62,15 @@ export function parseOptionLayers(raw) {
 export class PricingError extends Error {
   constructor(message, status = 400) {
     super(message);
-    this.name = "PricingError";
+    this.name = 'PricingError';
     this.status = status;
   }
 }
 
 export function formatBRL(cents) {
-  return (Number(cents || 0) / 100).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
+  return (Number(cents || 0) / 100).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL'
   });
 }
 
@@ -80,14 +80,14 @@ const toCents = (value) => Number(value || 0);
 export function comboRules(settings = {}) {
   return {
     minItems: Number(settings.combo_min_items || 2),
-    percent: Number(settings.combo_discount_percent || 5),
+    percent: Number(settings.combo_discount_percent || 5)
   };
 }
 
 // Frete grátis: valor mínimo (em reais, como texto no banco) a partir do qual a entrega não é cobrada. 0/vazio = desligado.
 export function freeDeliveryMinCents(settings = {}) {
   const reais = Number(
-    String(settings.free_delivery_min ?? "").replace(",", "."),
+    String(settings.free_delivery_min ?? '').replace(',', '.')
   );
   return Number.isFinite(reais) && reais > 0 ? Math.round(reais * 100) : 0;
 }
@@ -101,20 +101,20 @@ export function buildOrderItem({
   quantity,
   maxToppings = 5,
   layers = {},
-  halfIceCream = null,
+  halfIceCream = null
 }) {
   if (options.some((option) => !option))
-    throw new PricingError("Adicional inválido.");
+    throw new PricingError('Adicional inválido.');
   if (
-    options.filter((option) => option.category === "topping").length >
+    options.filter((option) => option.category === 'topping').length >
     maxToppings
   ) {
     throw new PricingError(
-      `Escolha no máximo ${maxToppings} acompanhamentos por açaí.`,
+      `Escolha no máximo ${maxToppings} acompanhamentos por açaí.`
     );
   }
-  if (options.filter((option) => option.category === "syrup").length > 1) {
-    throw new PricingError("Escolha apenas uma calda por açaí.");
+  if (options.filter((option) => option.category === 'syrup').length > 1) {
+    throw new PricingError('Escolha apenas uma calda por açaí.');
   }
   // Camadas valem para qualquer opção paga (preço positivo), independentemente da categoria. Sem informação = 1 camada.
   const layersOf = (option) => {
@@ -122,7 +122,7 @@ export function buildOrderItem({
     if (!Number.isInteger(n) || n < 1 || n > MAX_OPTION_LAYERS)
       throw new PricingError(`Escolha de 1 a ${MAX_OPTION_LAYERS} camadas.`);
     if (n > 1 && toCents(option.price_cents) <= 0)
-      throw new PricingError("Só opções pagas aceitam camadas.");
+      throw new PricingError('Só opções pagas aceitam camadas.');
     return n;
   };
   const priced = options.map((option) => {
@@ -130,7 +130,7 @@ export function buildOrderItem({
     return {
       option,
       layers: n,
-      priceCents: optionLayerPriceCents(option.price_cents, n),
+      priceCents: optionLayerPriceCents(option.price_cents, n)
     };
   });
   const unitPriceCents =
@@ -151,10 +151,10 @@ export function buildOrderItem({
       name: option.name,
       category: option.category,
       priceCents,
-      ...(n > 1 ? { layers: n } : {}),
+      ...(n > 1 ? { layers: n } : {})
     })),
     unitPriceCents,
-    lineTotalCents: unitPriceCents * quantity,
+    lineTotalCents: unitPriceCents * quantity
   };
 }
 
@@ -162,14 +162,14 @@ export function buildOrderItem({
 export function summarizeItems(items) {
   return {
     subtotalCents: items.reduce((sum, item) => sum + item.lineTotalCents, 0),
-    itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+    itemCount: items.reduce((sum, item) => sum + item.quantity, 0)
   };
 }
 
 export function assertWithinOrderLimit(subtotalCents) {
   if (subtotalCents > MAX_ORDER_SUBTOTAL_CENTS) {
     throw new PricingError(
-      "O valor do pedido ultrapassa o limite permitido. Divida em dois pedidos.",
+      'O valor do pedido ultrapassa o limite permitido. Divida em dois pedidos.'
     );
   }
 }
@@ -178,7 +178,7 @@ export function assertWithinOrderLimit(subtotalCents) {
 // e nunca passa de 100%; valor fixo nunca passa da base.
 export function calculateCouponDiscount(baseCents, coupon) {
   const value = Number(coupon.discount_value);
-  if (coupon.discount_type === "percent")
+  if (coupon.discount_type === 'percent')
     return Math.floor((baseCents * Math.min(100, value)) / 100);
   return Math.min(baseCents, value);
 }
@@ -202,7 +202,7 @@ export function priceOrder({
   combo = {},
   coupon = null,
   spoons = 0,
-  freeDeliveryMinCents: freeMin = 0,
+  freeDeliveryMinCents: freeMin = 0
 }) {
   const subtotal = toCents(subtotalCents);
   const feeBeforeFree = toCents(deliveryFeeCents);
@@ -212,7 +212,7 @@ export function priceOrder({
     subtotal,
     itemCount,
     combo.minItems ?? 2,
-    combo.percent ?? 5,
+    combo.percent ?? 5
   );
   const base = Math.max(0, subtotal - comboDiscountCents);
   let couponDiscountCents = 0;
@@ -222,9 +222,9 @@ export function priceOrder({
     const minimumCents = toCents(coupon.min_subtotal_cents);
     if (base < minimumCents) {
       couponRejected = {
-        reason: "minimum",
+        reason: 'minimum',
         minimumCents,
-        message: couponMinimumMessage(minimumCents),
+        message: couponMinimumMessage(minimumCents)
       };
     } else {
       couponCode = coupon.code;
@@ -248,6 +248,6 @@ export function priceOrder({
     deliveryFeeCents: fee,
     freeDelivery,
     spoonCents,
-    totalCents: base - couponDiscountCents + fee + spoonCents,
+    totalCents: base - couponDiscountCents + fee + spoonCents
   };
 }

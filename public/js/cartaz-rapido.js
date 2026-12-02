@@ -4,9 +4,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('poster-link').textContent = url;
   try {
     document.getElementById('poster-qr').innerHTML = qrSvg(url, 8);
+  } catch {
+    document.getElementById('poster-qr').textContent =
+      'Não foi possível gerar o QR code.';
   }
-  catch {
-    document.getElementById('poster-qr').textContent = 'Não foi possível gerar o QR code.';
-  }
-  document.getElementById('poster-print').addEventListener('click', () => window.print());
+  document
+    .getElementById('poster-print')
+    .addEventListener('click', () => window.print());
 });

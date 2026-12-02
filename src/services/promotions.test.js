@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateComboDiscount, calculateLoyaltyPoints } from './promotions.js';
+import {
+  calculateComboDiscount,
+  calculateLoyaltyPoints
+} from './promotions.js';
 test('combo aplica desconto configurado quando atinge a quantidade mínima', () => {
   assert.equal(calculateComboDiscount(4000, 2, 2, 5), 200);
 });

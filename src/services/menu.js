@@ -7,7 +7,9 @@ const legacyTruffledNames = new Set([
 ]);
 
 export function publicProductType(product) {
-  const type = String(product?.type ?? product?.product_type ?? '').trim().toLowerCase();
+  const type = String(product?.type ?? product?.product_type ?? '')
+    .trim()
+    .toLowerCase();
   const name = String(product?.name ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -15,10 +17,8 @@ export function publicProductType(product) {
     .toLocaleLowerCase('pt-BR');
 
   if (type === 'traditional') {
-    if (/^sorvete\s+de\b/.test(name))
-      return 'ice_cream';
-    if (legacyTruffledNames.has(name))
-      return 'truffled';
+    if (/^sorvete\s+de\b/.test(name)) return 'ice_cream';
+    if (legacyTruffledNames.has(name)) return 'truffled';
   }
 
   return type;

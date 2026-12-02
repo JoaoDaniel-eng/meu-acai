@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeOrderCode, ORDER_CODE_PATTERN, ORDER_CODE_ALPHABET } from './orderCode.js';
+import {
+  makeOrderCode,
+  ORDER_CODE_PATTERN,
+  ORDER_CODE_ALPHABET
+} from './orderCode.js';
 test('código do pedido segue o formato esperado pelas rotas', () => {
   for (let i = 0; i < 500; i++)
     assert.match(makeOrderCode(), ORDER_CODE_PATTERN);

@@ -10,7 +10,11 @@ import customerRoutes from './routes/customers.js';
 import pushRoutes from './routes/push.js';
 import { PricingError } from './services/pricing.js';
 import { getPool } from './db/pool.js';
-import { BUILD_ID, stampVersions, stampServiceWorker } from './services/build.js';
+import {
+  BUILD_ID,
+  stampVersions,
+  stampServiceWorker
+} from './services/build.js';
 import { saveError } from './services/errorLog.js';
 import { cspMiddleware } from './services/csp.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,8 +29,17 @@ export function createApp() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    if (req.path === '/admin' || req.path.startsWith('/admin/') || req.path === '/dev' || req.path.startsWith('/dev/') || req.path.startsWith('/api/'))
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=()'
+    );
+    if (
+      req.path === '/admin' ||
+      req.path.startsWith('/admin/') ||
+      req.path === '/dev' ||
+      req.path.startsWith('/dev/') ||
+      req.path.startsWith('/api/')
+    )
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     next();
   });
@@ -38,8 +51,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   // Express 5 deixa req.body indefinido quando a requisição não traz corpo; sem isso, rotas que leem req.body.campo dariam erro 500.
   app.use((req, _res, next) => {
-    if (req.body === undefined)
-      req.body = {};
+    if (req.body === undefined) req.body = {};
     next();
   });
   app.use('/api', publicRoutes);
@@ -49,14 +61,29 @@ export function createApp() {
   app.use('/api/admin', adminRoutes);
   app.use('/api/dev', devRoutes);
   // SEO: endereço público do site. Defina SITE_URL no Render (ex.: https://www.seudominio.com.br); sem ela, usa o endereço da própria requisição.
-  const siteUrl = req => (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  const siteUrl = (req) =>
+    (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(
+      /\/+$/,
+      ''
+    );
   let indexHtml = null;
   const sendIndex = async (req, res, next) => {
     try {
-      indexHtml ??= await readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-      res.type('html').set('Cache-Control', 'no-cache').send(stampVersions(indexHtml.replaceAll('__SITE_URL__', siteUrl(req)).replaceAll('__BUILD_ID__', BUILD_ID)));
-    }
-    catch (err) {
+      indexHtml ??= await readFile(
+        path.join(__dirname, '..', 'public', 'index.html'),
+        'utf8'
+      );
+      res
+        .type('html')
+        .set('Cache-Control', 'no-cache')
+        .send(
+          stampVersions(
+            indexHtml
+              .replaceAll('__SITE_URL__', siteUrl(req))
+              .replaceAll('__BUILD_ID__', BUILD_ID)
+          )
+        );
+    } catch (err) {
       next(err);
     }
   };
@@ -64,33 +91,65 @@ export function createApp() {
   let accountHtml = null;
   app.get('/conta.html', async (req, res, next) => {
     try {
-      accountHtml ??= await readFile(path.join(__dirname, '..', 'public', 'conta.html'), 'utf8');
-      const html = stampVersions(accountHtml.replaceAll('__SITE_URL__', siteUrl(req)).replaceAll('__BUILD_ID__', BUILD_ID));
+      accountHtml ??= await readFile(
+        path.join(__dirname, '..', 'public', 'conta.html'),
+        'utf8'
+      );
+      const html = stampVersions(
+        accountHtml
+          .replaceAll('__SITE_URL__', siteUrl(req))
+          .replaceAll('__BUILD_ID__', BUILD_ID)
+      );
       res.type('html').set('Cache-Control', 'no-cache').send(html);
-    }
-    catch (err) {
+    } catch (err) {
       next(err);
     }
   });
-  app.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /rapido\nDisallow: /cartaz-rapido.html\nDisallow: /api/\n\nSitemap: ${siteUrl(req)}/sitemap.xml\n`));
-  app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${siteUrl(req)}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${siteUrl(req)}/privacidade.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`));
+  app.get('/robots.txt', (req, res) =>
+    res
+      .type('text/plain')
+      .send(
+        `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /rapido\nDisallow: /cartaz-rapido.html\nDisallow: /api/\n\nSitemap: ${siteUrl(req)}/sitemap.xml\n`
+      )
+  );
+  app.get('/sitemap.xml', (req, res) =>
+    res
+      .type('application/xml')
+      .send(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${siteUrl(req)}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${siteUrl(req)}/privacidade.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`
+      )
+  );
   // Painel e service worker também recebem o identificador da versão (cache novo a cada deploy, sem trocar números à mão).
-  let adminHtml = null, devHtml = null, swJs = null;
+  let adminHtml = null,
+    devHtml = null,
+    swJs = null;
   app.get('/admin', async (_req, res, next) => {
     try {
-      adminHtml ??= stampVersions((await readFile(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8')).replaceAll('__BUILD_ID__', BUILD_ID));
+      adminHtml ??= stampVersions(
+        (
+          await readFile(
+            path.join(__dirname, '..', 'public', 'admin.html'),
+            'utf8'
+          )
+        ).replaceAll('__BUILD_ID__', BUILD_ID)
+      );
       res.type('html').set('Cache-Control', 'no-cache').send(adminHtml);
-    }
-    catch (err) {
+    } catch (err) {
       next(err);
     }
   });
   app.get('/dev', async (_req, res, next) => {
     try {
-      devHtml ??= stampVersions((await readFile(path.join(__dirname, '..', 'public', 'dev.html'), 'utf8')).replaceAll('__BUILD_ID__', BUILD_ID));
+      devHtml ??= stampVersions(
+        (
+          await readFile(
+            path.join(__dirname, '..', 'public', 'dev.html'),
+            'utf8'
+          )
+        ).replaceAll('__BUILD_ID__', BUILD_ID)
+      );
       res.type('html').set('Cache-Control', 'no-store').send(devHtml);
-    }
-    catch (err) {
+    } catch (err) {
       next(err);
     }
   });
@@ -98,37 +157,56 @@ export function createApp() {
   let quickHtml = null;
   app.get(['/rapido', '/rapido/'], async (_req, res, next) => {
     try {
-      quickHtml ??= stampVersions((await readFile(path.join(__dirname, '..', 'public', 'rapido.html'), 'utf8')).replaceAll('__BUILD_ID__', BUILD_ID));
+      quickHtml ??= stampVersions(
+        (
+          await readFile(
+            path.join(__dirname, '..', 'public', 'rapido.html'),
+            'utf8'
+          )
+        ).replaceAll('__BUILD_ID__', BUILD_ID)
+      );
       res.type('html').set('Cache-Control', 'no-cache').send(quickHtml);
-    }
-    catch (err) {
+    } catch (err) {
       next(err);
     }
   });
   app.get('/service-worker.js', async (_req, res, next) => {
     try {
-      swJs ??= stampServiceWorker(await readFile(path.join(__dirname, '..', 'public', 'service-worker.js'), 'utf8'));
-      res.type('application/javascript').set('Cache-Control', 'no-cache').send(swJs);
-    }
-    catch (err) {
+      swJs ??= stampServiceWorker(
+        await readFile(
+          path.join(__dirname, '..', 'public', 'service-worker.js'),
+          'utf8'
+        )
+      );
+      res
+        .type('application/javascript')
+        .set('Cache-Control', 'no-cache')
+        .send(swJs);
+    } catch (err) {
       next(err);
     }
   });
   // CSS e JavaScript recebem ?v=<BUILD_ID> a cada deploy; podem ser cacheados até a versão mudar.
   // HTML, APIs, imagens e service worker mantêm suas próprias políticas de atualização.
-  app.use(express.static(path.join(__dirname, '..', 'public'), {
-    setHeaders: (res, filePath) => {
-      if (/\.(?:css|js)$/i.test(filePath)) {
-        // Só páginas que receberam BUILD_ID do servidor podem usar cache imutável.
-        // Algumas páginas secundárias ainda têm query strings fixas no HTML.
-        if (res.req?.query?.v === BUILD_ID)
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable, s-maxage=31536000');
-        else
-          res.setHeader('Cache-Control', 'public, max-age=0');
+  app.use(
+    express.static(path.join(__dirname, '..', 'public'), {
+      setHeaders: (res, filePath) => {
+        if (/\.(?:css|js)$/i.test(filePath)) {
+          // Só páginas que receberam BUILD_ID do servidor podem usar cache imutável.
+          // Algumas páginas secundárias ainda têm query strings fixas no HTML.
+          if (res.req?.query?.v === BUILD_ID)
+            res.setHeader(
+              'Cache-Control',
+              'public, max-age=31536000, immutable, s-maxage=31536000'
+            );
+          else res.setHeader('Cache-Control', 'public, max-age=0');
+        }
       }
-    }
-  }));
-  app.get('/api/health', (_req, res) => res.json({ status: 'ok', app: 'Açaí da Roça' }));
+    })
+  );
+  app.get('/api/health', (_req, res) =>
+    res.json({ status: 'ok', app: 'Açaí da Roça' })
+  );
   // Checa o banco com um SELECT 1 e limite de 5 s. Fica separado do /api/health de propósito: o Neon suspende o banco
   // quando ocioso e a primeira consulta pode demorar; se o Render usasse esta rota como health check, poderia
   // reiniciar o serviço à toa. Use em monitor externo (ex.: UptimeRobot).
@@ -137,32 +215,52 @@ export function createApp() {
     try {
       await Promise.race([
         getPool().query('SELECT 1'),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 5000); })
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('timeout')), 5000);
+        })
       ]);
       res.json({ status: 'ok', database: 'ok' });
-    }
-    catch {
+    } catch {
       res.status(503).json({ status: 'error', database: 'indisponível' });
-    }
-    finally {
+    } finally {
       clearTimeout(timer);
     }
   });
-  app.use((req, res) => req.path.startsWith('/api/') ? res.status(404).json({ error: 'Rota não encontrada.' }) : res.status(404).sendFile(path.join(__dirname, '..', 'public', '404.html')));
+  app.use((req, res) =>
+    req.path.startsWith('/api/')
+      ? res.status(404).json({ error: 'Rota não encontrada.' })
+      : res
+          .status(404)
+          .sendFile(path.join(__dirname, '..', 'public', '404.html'))
+  );
   // O Express só reconhece um tratador de erros com 4 parâmetros, mesmo que o último não seja usado.
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, _next) => {
     if (err instanceof PricingError)
       return res.status(err.status).json({ error: err.message });
     if (err.type === 'entity.too.large')
-      return res.status(413).json({ error: 'Os dados enviados são grandes demais.' });
+      return res
+        .status(413)
+        .json({ error: 'Os dados enviados são grandes demais.' });
     if (err.type === 'entity.parse.failed')
       return res.status(400).json({ error: 'Dados inválidos.' });
     console.error(err);
-    saveError({ kind: 'servidor', message: String(err.message || err), stack: err.stack, page: `${req.method} ${req.path}`.slice(0, 200), build: BUILD_ID, userAgent: String(req.get('user-agent') || '').slice(0, 300), ip: String(req.ip || '').slice(0, 120) });
+    saveError({
+      kind: 'servidor',
+      message: String(err.message || err),
+      stack: err.stack,
+      page: `${req.method} ${req.path}`.slice(0, 200),
+      build: BUILD_ID,
+      userAgent: String(req.get('user-agent') || '').slice(0, 300),
+      ip: String(req.ip || '').slice(0, 120)
+    });
     if (err.code === '23503')
-      return res.status(400).json({ error: 'Não foi possível concluir por causa de uma referência inválida.' });
-    res.status(500).json({ error: 'Ocorreu um erro interno. Tente novamente.' });
+      return res.status(400).json({
+        error: 'Não foi possível concluir por causa de uma referência inválida.'
+      });
+    res
+      .status(500)
+      .json({ error: 'Ocorreu um erro interno. Tente novamente.' });
   });
   return app;
 }
