@@ -101,7 +101,7 @@ router.get('/schedule-slots', async (_req, res, next) => {
 router.get('/menu', async (_req, res, next) => {
   try {
     const db = getPool();
-    const [p, s, o, z, stock] = await Promise.all([
+    const [p, s, o, z, stock, comboRows] = await Promise.all([
       db.query(
         'SELECT id,name,description,product_type AS type,image_url,active FROM products WHERE active=true ORDER BY sort_order,id'
       ),
@@ -117,28 +117,51 @@ router.get('/menu', async (_req, res, next) => {
       // Receitas por tamanho x saldo: tamanho cujo ingrediente não cobre nem um copo aparece como esgotado.
       db.query(
         'SELECT r.size_id,r.quantity,i.quantity AS stock FROM inventory_recipes r JOIN inventory_items i ON i.id=r.inventory_item_id WHERE r.size_id IS NOT NULL AND i.active=true'
+      ),
+      db.query(
+        'SELECT id,name,description,image_url,price_cents,sort_order,slots FROM combos WHERE active=true ORDER BY sort_order,id'
       )
     ]);
     const soldOut = soldOutSizeIds(stock.rows);
+    const products = p.rows.map((product) => ({
+      ...product,
+      type: publicProductType(product),
+      sizes: s.rows
+        .filter((x) => x.product_id === product.id)
+        .map(({ stock_quantity: stockQuantity, ...x }) => {
+          const unit = unitStockState(stockQuantity);
+          return {
+            ...x,
+            stock: unit.left,
+            stockLabel: unit.label,
+            soldOut: soldOut.has(Number(x.id)) || unit.soldOut
+          };
+        })
+    }));
+    const sizeById = new Map(
+      products.flatMap((product) =>
+        product.sizes.map((size) => [Number(size.id), size])
+      )
+    );
+    const combos = comboRows.rows
+      .map((combo) => ({
+        ...combo,
+        priceCents: Number(combo.price_cents),
+        slots: (Array.isArray(combo.slots) ? combo.slots : []).map((slot) => ({
+          ...slot,
+          size: sizeById.get(Number(slot.sizeId)) || null
+        }))
+      }))
+      .filter(
+        (combo) =>
+          combo.slots.length > 0 &&
+          combo.slots.every((slot) => slot.size && !slot.size.soldOut)
+      );
     res.json({
-      products: p.rows.map((product) => ({
-        ...product,
-        type: publicProductType(product),
-        sizes: s.rows
-          .filter((x) => x.product_id === product.id)
-          .map(({ stock_quantity: stockQuantity, ...x }) => {
-            // Estoque por unidade (trufados): `stock` é null quando o tamanho não é controlado; `stockLabel` traz o aviso "Os 3 últimos!".
-            const unit = unitStockState(stockQuantity);
-            return {
-              ...x,
-              stock: unit.left,
-              stockLabel: unit.label,
-              soldOut: soldOut.has(Number(x.id)) || unit.soldOut
-            };
-          })
-      })),
+      products,
       options: o.rows,
-      zones: z.rows
+      zones: z.rows,
+      combos
     });
   } catch (e) {
     next(e);
@@ -146,6 +169,8 @@ router.get('/menu', async (_req, res, next) => {
 });
 router.get('/coupons/validate', async (req, res, next) => {
   try {
+    if (req.query.hasCombo === 'true')
+      return res.status(400).json({ error: 'Cupons não podem ser combinados com combos.' });
     const code = String(req.query.code || '')
         .trim()
         .toUpperCase(),

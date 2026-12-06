@@ -30,6 +30,11 @@ import {
 } from '../services/inventory.js';
 import { parseNewTruffledFlavor } from '../services/truffledFlavor.js';
 import {
+  ComboError,
+  flattenComboSlots,
+  validateComboDefinition
+} from '../services/combos.js';
+import {
   parseUnitStock,
   reservedToMap,
   reservedToObject,
@@ -641,7 +646,7 @@ router.patch('/orders/:id/status', async (req, res, next) => {
       return res.status(404).json({ error: 'Pedido não encontrado.' });
     }
     const order = found.rows[0],
-      items = Array.isArray(order.items) ? order.items : [];
+      items = flattenComboSlots(Array.isArray(order.items) ? order.items : []);
     // Pedido cancelado pode voltar: desfaz o que o cancelamento fez (estoque devolvido e cupom pessoal liberado).
     if (order.status === 'cancelled' && status !== 'cancelled') {
       // Estoque: o cancelamento devolveu o que a produção tinha consumido; ao reativar, tira de novo (e apaga a devolução,
@@ -2198,4 +2203,57 @@ router.get('/inventory/reports', async (_req, res, next) => {
     next(e);
   }
 });
+
+// ===== Combos montáveis: cadastro administrativo =====
+router.get('/combos', async (_req, res, next) => {
+  try {
+    const db = getPool();
+    const [combos, sizes] = await Promise.all([
+      db.query('SELECT id,name,description,image_url,price_cents,active,sort_order,slots FROM combos ORDER BY sort_order,id'),
+      db.query("SELECT s.id,s.name,p.product_type,s.active FROM product_sizes s JOIN products p ON p.id=s.product_id WHERE p.product_type='traditional' ORDER BY s.sort_order,s.id")
+    ]);
+    res.json({ combos: combos.rows, sizes: sizes.rows });
+  } catch (e) {
+    next(e);
+  }
+});
+
+async function saveCombo(req, res, next, { create = false } = {}) {
+  try {
+    const db = getPool();
+    const raw = { ...req.body };
+    if (!create) raw.id = String(req.params.id || '').toLowerCase();
+    const sizeIds = Array.isArray(raw.slots)
+      ? [...new Set(raw.slots.map((slot) => Number(slot?.sizeId)).filter(Number.isInteger))]
+      : [];
+    const sizes = sizeIds.length
+      ? (await db.query(
+          "SELECT s.id,s.active,p.product_type FROM product_sizes s JOIN products p ON p.id=s.product_id WHERE s.id=ANY($1::int[])",
+          [sizeIds]
+        )).rows
+      : [];
+    const combo = validateComboDefinition(raw, sizes);
+    if (sizes.length !== sizeIds.length)
+      throw new ComboError('Um tamanho do combo não existe mais.');
+    if (create) {
+      const inserted = await db.query(
+        'INSERT INTO combos(id,name,description,image_url,price_cents,active,sort_order,slots) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id,name,description,image_url,price_cents,active,sort_order,slots',
+        [combo.id, combo.name, combo.description, combo.imageUrl, combo.priceCents, combo.active, combo.sortOrder, JSON.stringify(combo.slots)]
+      );
+      return res.status(201).json(inserted.rows[0]);
+    }
+    const updated = await db.query(
+      'UPDATE combos SET name=$1,description=$2,image_url=$3,price_cents=$4,active=$5,sort_order=$6,slots=$7::jsonb,updated_at=NOW() WHERE id=$8 RETURNING id,name,description,image_url,price_cents,active,sort_order,slots',
+      [combo.name, combo.description, combo.imageUrl, combo.priceCents, combo.active, combo.sortOrder, JSON.stringify(combo.slots), combo.id]
+    );
+    if (!updated.rowCount) return res.status(404).json({ error: 'Combo não encontrado.' });
+    return res.json(updated.rows[0]);
+  } catch (e) {
+    if (e instanceof ComboError) return res.status(e.status).json({ error: e.message });
+    if (e.code === '23505') return res.status(409).json({ error: 'Já existe um combo com esse identificador.' });
+    next(e);
+  }
+}
+router.post('/combos', (req, res, next) => saveCombo(req, res, next, { create: true }));
+router.put('/combos/:id', (req, res, next) => saveCombo(req, res, next));
 export default router;

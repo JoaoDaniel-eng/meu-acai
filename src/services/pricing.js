@@ -197,6 +197,7 @@ export function couponMinimumMessage(minimumCents) {
 // o que fazer (criar pedido e validar cupom recusam; editar pedido simplesmente remove o cupom).
 export function priceOrder({
   subtotalCents,
+  comboEligibleSubtotalCents = subtotalCents,
   itemCount,
   deliveryFeeCents = 0,
   combo = {},
@@ -209,7 +210,7 @@ export function priceOrder({
   const spoonCents =
     Math.max(0, Math.trunc(Number(spoons) || 0)) * SPOON_PRICE_CENTS;
   const comboDiscountCents = calculateComboDiscount(
-    subtotal,
+    toCents(comboEligibleSubtotalCents),
     itemCount,
     combo.minItems ?? 2,
     combo.percent ?? 5

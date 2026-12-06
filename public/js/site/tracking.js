@@ -46,6 +46,9 @@ function itemLines(items) {
   return (items || [])
     .map(
       (i) =>
+        i.type === 'combo'
+          ? `• 1x COMBO ${i.product} — ${brl(i.lineTotalCents)}\n${(i.slots || []).map((slot) => `  ${slot.name} (${slot.size}): ${(slot.options || []).map((option) => option.name).join(', ') || 'Sem adicionais'}`).join('\n')}`
+          :
         `• ${i.quantity}x ${i.product} (${i.size}) — ${brl(i.lineTotalCents)}${i.halfIceCream ? '\n  🍦 ' + halfLabel(i.halfIceCream) : ''}\n  ${(i.options || []).map((x) => x.name + layersText(x.layers)).join(', ') || 'Sem adicionais'}`
     )
     .join('\n');
@@ -120,6 +123,10 @@ function renderTracking(o) {
   });
   const items = o.items
     .map((i, index) => {
+      if (i.type === 'combo') {
+        const slots = (i.slots || []).map((slot) => `<p><strong>${esc(slot.name)} (${esc(slot.size)})</strong> — ${(slot.options || []).map((option) => esc(option.name)).join(', ') || 'Sem adicionais'}</p>`).join('');
+        return `<div class="tracking-item tracking-item-edit"><div class="tracking-item-heading"><strong>Combo · ${esc(i.product)}</strong><b>${brl(i.lineTotalCents)}</b></div>${slots}<p class="muted">Para alterar os açaís deste combo, fale com a loja pelo WhatsApp.</p></div>`;
+      }
       const sizeOptions = allSizes
         .map(
           (sz) =>
@@ -267,7 +274,7 @@ document.addEventListener('submit', async (e) => {
       )
     }))
     .filter((x) => x.quantity > 0);
-  if (!quantities.length) {
+  if (!quantities.length && !(trackedOrder.items || []).some((item) => item.type === 'combo')) {
     msg.textContent = 'O pedido precisa ter pelo menos um item.';
     return;
   }

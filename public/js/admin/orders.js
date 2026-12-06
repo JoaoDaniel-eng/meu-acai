@@ -51,6 +51,10 @@ const callCustomerButton = (o) => {
 // Trufado tem receita fechada (sem adicionais), então não escreve "sem adicionais" para ele.
 const itemLine = (i) => {
   const product = String(i.product || '').trim() || 'Açaí tradicional';
+  if (i.type === 'combo') {
+    const slots = (i.slots || []).map((slot) => `<small>${esc(slot.name)} — ${esc(slot.size)}: ${(slot.options || []).map((option) => esc(option.name)).join(', ') || 'sem adicionais'}</small>`).join('');
+    return `<small><strong>1× COMBO ${esc(product)}</strong> — ${brl(i.lineTotalCents)}</small>${slots}`;
+  }
   const opts = (i.options || [])
     .map(
       (x) =>

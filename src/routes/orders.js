@@ -36,6 +36,14 @@ import {
   USED_COUPON_MESSAGE
 } from '../services/welcomeCoupon.js';
 import { publicProductType } from '../services/menu.js';
+import {
+  ComboError,
+  avulsoItemCount,
+  comboOrderItem,
+  flattenComboSlots,
+  validateComboOptions,
+  validateComboSelection
+} from '../services/combos.js';
 const router = Router();
 // Retirada na loja: o cliente não informa endereço nem bairro e não paga frete.
 const PICKUP_ADDRESS = 'Retirada na loja',
@@ -232,7 +240,26 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       )
     )
       return res.status(400).json({ error: 'Formato de item inválido.' });
-    const sizeIds = [...new Set(items.map((i) => Number(i.sizeId)))];
+    const comboInputs = items.filter((item) => item.type === 'combo');
+    const regularItems = items.filter((item) => item.type !== 'combo');
+    const comboIds = [...new Set(comboInputs.map((item) => String(item.comboId || '')))];
+    if (comboIds.some((id) => !id)) return res.status(400).json({ error: 'Selecione um combo válido.' });
+    const comboRows = comboIds.length
+      ? (await db.query('SELECT id,name,description,image_url,price_cents,slots FROM combos WHERE id=ANY($1::varchar[]) AND active=true', [comboIds])).rows
+      : [];
+    if (comboRows.length !== comboIds.length) return res.status(400).json({ error: 'Um dos combos não está mais disponível.' });
+    const comboSelections = [];
+    try {
+      for (const input of comboInputs) {
+        const combo = comboRows.find((row) => row.id === String(input.comboId));
+        comboSelections.push({ combo, selections: validateComboSelection(combo, input.slots) });
+      }
+    } catch (error) {
+      if (error instanceof ComboError) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+    const slotSizeIds = comboSelections.flatMap(({ selections }) => selections.map((selection) => selection.sizeId));
+    const sizeIds = [...new Set([...regularItems.map((i) => Number(i.sizeId)), ...slotSizeIds])];
     if (
       sizeIds.some((id) => !Number.isInteger(id) || id < 1) ||
       items.some(
@@ -259,7 +286,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
         .json({ error: 'Um dos tamanhos escolhidos não está disponível.' });
     const optionIds = [
       ...new Set(
-        items.flatMap((i) =>
+        [...regularItems, ...comboSelections.flatMap(({ selections }) => selections)].flatMap((i) =>
           Array.isArray(i.optionIds) ? i.optionIds.map(Number) : []
         )
       )
@@ -280,7 +307,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
     // Metade sorvete: reaproveita a classificação pública para aceitar também os sorvetes legados cadastrados como traditional.
     const halfIds = [
       ...new Set(
-        items
+        regularItems
           .filter(
             (i) =>
               i.halfIceCreamId !== undefined &&
@@ -309,7 +336,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
         .json({ error: 'O sabor de sorvete escolhido não está disponível.' });
     const maxToppings = Number(settings.max_free_toppings || 5);
     const normalized = [];
-    for (const item of items) {
+    for (const item of regularItems) {
       const size = sizes.find((s) => s.id === Number(item.sizeId));
       const qty = Number(item.quantity);
       const ids = Array.isArray(item.optionIds)
@@ -347,7 +374,26 @@ async function createOrder(req, res, next, { quick = false } = {}) {
         })
       );
     }
-    const { subtotalCents: subtotal, itemCount } = summarizeItems(normalized);
+    const comboStockItems = [];
+    try {
+      for (const { combo, selections } of comboSelections) {
+        const slots = selections.map(({ slot, sizeId, optionIds }) => {
+          const size = sizes.find((row) => row.id === sizeId);
+          const selectedOptions = optionIds.map((id) => optionMap.get(id));
+          validateComboOptions(selectedOptions, maxToppings);
+          const built = buildOrderItem({ size, options: selectedOptions, quantity: 1, maxToppings });
+          comboStockItems.push(built);
+          return { slotId: slot.id, name: slot.name, ...built };
+        });
+        normalized.push(comboOrderItem(combo, slots));
+      }
+    } catch (error) {
+      if (error instanceof ComboError || error.name === 'PricingError')
+        return res.status(error.status || 400).json({ error: error.message });
+      throw error;
+    }
+    const { subtotalCents: subtotal } = summarizeItems(normalized);
+    const itemCount = avulsoItemCount(normalized);
     // Estoque: se o ingrediente cadastrado por tamanho (ex.: açaí) não cobre o pedido inteiro, não aceita. A baixa só ocorre em "Preparando".
     const stockRows = (
       await db.query(
@@ -356,7 +402,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       )
     ).rows;
     const shortage = findStockShortage(
-      normalized.map((n) => ({ sizeId: n.sizeId, quantity: n.quantity })),
+      [...regularItems.map((item) => ({ sizeId: Number(item.sizeId), quantity: Number(item.quantity) })), ...comboStockItems.map((item) => ({ sizeId: item.sizeId, quantity: 1 }))],
       stockRows
     );
     if (shortage)
@@ -369,6 +415,8 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       .toUpperCase();
     let couponRow = null;
     if (normalizedCoupon) {
+      if (comboInputs.length)
+        return res.status(400).json({ error: 'Cupons não podem ser combinados com combos.' });
       // Cupom manual (da loja) vale para todos; cupom pessoal só para a conta dona e uma única vez (services/welcomeCoupon.js).
       const found = await findCouponByCode(db, normalizedCoupon);
       const problem = couponProblem(found, accountId);
@@ -377,6 +425,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
     }
     const pricing = priceOrder({
       subtotalCents: subtotal,
+      comboEligibleSubtotalCents: normalized.filter((item) => item.type !== 'combo').reduce((sum, item) => sum + item.lineTotalCents, 0),
       itemCount,
       deliveryFeeCents: zone.fee_cents,
       combo: comboRules(settings),
@@ -426,7 +475,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       const unitSync = await syncUnitStock(
         client,
         new Map(),
-        unitsBySize(normalized)
+        unitsBySize(flattenComboSlots(normalized))
       );
       if (unitSync.shortage) {
         await client.query('ROLLBACK');
@@ -658,7 +707,7 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
           'Não é possível editar um pedido que já está sendo preparado. Para qualquer ajuste agora, fale com a loja pelo WhatsApp.'
       });
     const items = Array.isArray(req.body.items) ? req.body.items : null;
-    if (!items || !items.length || items.length > 30)
+    if (!items || (!items.length && !o.items.some((item) => item?.type === 'combo')) || items.length > 30)
       return res
         .status(400)
         .json({ error: 'O pedido precisa ter pelo menos um item.' });
@@ -698,6 +747,7 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
         (x) =>
           !Number.isInteger(x.idx) ||
           !old[x.idx] ||
+          old[x.idx]?.type === 'combo' ||
           !Number.isInteger(x.qty) ||
           x.qty < 0 ||
           x.qty > 20 ||
@@ -760,22 +810,29 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
         })
       );
     }
+    // Combos não são editáveis pela tela do cliente; preservamos a linha e o preço fechado do pedido original.
+    const preservedCombos = old.filter((item) => item?.type === 'combo');
+    normalized.push(...preservedCombos);
+    const stockSizeIds = [...new Set([
+      ...activeSizeIds,
+      ...preservedCombos.flatMap((item) => (item.slots || []).map((slot) => Number(slot.sizeId)))
+    ])];
     if (!normalized.length)
       return res
         .status(400)
         .json({ error: 'O pedido precisa ter pelo menos um item.' });
-    const { subtotalCents: subtotal, itemCount: editedCount } =
-      summarizeItems(normalized);
+    const { subtotalCents: subtotal } = summarizeItems(normalized);
+    const editedCount = avulsoItemCount(normalized);
     assertWithinOrderLimit(subtotal);
     // Mesma checagem de estoque da criação do pedido (o estoque só é baixado em "Preparando", então aqui o saldo ainda é integral).
     const editStockRows = (
       await db.query(
         'SELECT r.inventory_item_id,r.size_id,r.quantity,i.name,i.quantity AS stock FROM inventory_recipes r JOIN inventory_items i ON i.id=r.inventory_item_id WHERE r.size_id=ANY($1::int[]) AND i.active=true',
-        [activeSizeIds]
+        [stockSizeIds]
       )
     ).rows;
     const editShortage = findStockShortage(
-      normalized.map((n) => ({ sizeId: n.sizeId, quantity: n.quantity })),
+      flattenComboSlots(normalized).map((n) => ({ sizeId: n.sizeId, quantity: n.quantity })),
       editStockRows
     );
     if (editShortage)
@@ -848,7 +905,7 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
     }
     // Cupom do pedido: se foi desativado ou o subtotal editado ficou abaixo do mínimo, ele é removido (sem erro).
     let couponRow = null;
-    if (o.coupon_code) {
+    if (o.coupon_code && !preservedCombos.length) {
       // Vale o cupom manual ainda ativo OU o cupom pessoal que já está preso a este pedido (services/welcomeCoupon.js).
       couponRow = await findCouponForEdit(db, o.coupon_code, o.id);
     }
@@ -864,6 +921,9 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
       });
     const pricing = priceOrder({
       subtotalCents: subtotal,
+      comboEligibleSubtotalCents: normalized
+        .filter((item) => item?.type !== 'combo')
+        .reduce((sum, item) => sum + Number(item.lineTotalCents || 0), 0),
       itemCount: editedCount,
       deliveryFeeCents: zoneFee,
       combo: comboRules(editSettings),
@@ -882,7 +942,7 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
     const unitSync = await syncUnitStock(
       client,
       reservedToMap(o.unit_stock),
-      unitsBySize(normalized)
+      unitsBySize(flattenComboSlots(normalized))
     );
     if (unitSync.shortage)
       return res

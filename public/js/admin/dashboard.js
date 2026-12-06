@@ -76,6 +76,7 @@ async function loadTab(tab) {
     if (tab === 'orders') await loadOrders();
     if (tab === 'cash') await loadCash();
     if (tab === 'menu') await loadMenu();
+    if (tab === 'combos') await loadCombos();
     if (tab === 'zones') await loadZones();
     if (tab === 'inventory') await loadInventory();
     if (tab === 'reviews') await loadReviews();

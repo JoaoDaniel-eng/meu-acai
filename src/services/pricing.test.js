@@ -195,6 +195,18 @@ test('priceOrder aplica combo a partir da quantidade mínima (exemplo do site: 2
   assert.equal(r.totalCents, 5200 - 260 + 500);
 });
 
+test('priceOrder aplica promoção por quantidade somente ao subtotal avulso, nunca ao preço fechado do combo', () => {
+  const r = priceOrder({
+    subtotalCents: 6000,
+    comboEligibleSubtotalCents: 2000,
+    itemCount: 2,
+    deliveryFeeCents: 0,
+    combo: { minItems: 2, percent: 5 }
+  });
+  assert.equal(r.comboDiscountCents, 100);
+  assert.equal(r.totalCents, 5900);
+});
+
 test('priceOrder: cupom percentual incide sobre o subtotal já sem o combo', () => {
   const r = priceOrder({
     subtotalCents: 5200,

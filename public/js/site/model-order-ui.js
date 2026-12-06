@@ -4,6 +4,7 @@
   const DETAILS_KEY = 'acaiCustomerDetails';
   const FAVORITES_KEY = 'acaiModelFavorites';
   const PIX_CONFIRMATION_KEY = 'acaiPendingPixConfirmation';
+  const COMBO_DRAFT_KEY = 'acaiComboDraft';
   const MAX_LAYERS = 20;
   const LAYER_DISCOUNT_CENTS = 100;
   let pixCountdownTimer = null;
@@ -221,9 +222,12 @@
     const percent = Number.isFinite(configuredPercent)
       ? Math.min(50, Math.max(0, configuredPercent))
       : 0;
-    if (!Number.isInteger(minimum) || cartCount() < minimum || percent <= 0)
+    const eligible = state.cart.filter((item) => item.type !== 'combo');
+    const eligibleCount = eligible.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    const eligibleSubtotal = eligible.reduce((sum, item) => sum + itemTotal(item), 0);
+    if (!Number.isInteger(minimum) || eligibleCount < minimum || percent <= 0)
       return 0;
-    return Math.floor((subtotal() * percent) / 100);
+    return Math.floor((eligibleSubtotal * percent) / 100);
   };
   const productsPaidCents = () =>
     Math.max(
@@ -280,6 +284,7 @@
   function shell() {
     const categories = [
       'Todos',
+      ...(state.menu?.combos?.length ? ['Combos'] : []),
       'Açaí Tradicional',
       'Açaís Trufados',
       'Sorvetes',
@@ -297,6 +302,9 @@
           ? 'model-ice-cream-card'
           : '';
     return `<article class="model-product-card ${imageClass} ${available ? '' : 'is-unavailable'}"><div class="model-product-photo"><img src="${esc(imageFor(product))}" alt="${esc(product.name)}" loading="lazy" decoding="async"><span>${esc(typeName(product.type))}</span></div><div class="model-product-info"><h3>${esc(product.name)}</h3><p>${esc(product.description || 'Uma combinação cremosa e irresistível.')}</p>${available ? '' : '<p class="model-unavailable-message" role="status">Indisponível no momento</p>'}<div class="model-product-bottom"><strong>${available ? `A partir de<br>${money(size?.price)}` : 'Sem tamanhos disponíveis'}</strong><button type="button" class="model-add" data-model-open="${esc(product.id)}" ${available ? '' : 'disabled aria-disabled="true"'}>${available ? 'Montar <b>›</b>' : 'Indisponível'}</button></div></div></article>`;
+  }
+  function comboCard(combo) {
+    return `<article class="model-product-card"><div class="model-product-photo"><img src="${esc(combo.image_url || '/images/acai-tradicional-cliente.webp')}" alt="${esc(combo.name)}" loading="lazy"><span>Combo</span></div><div class="model-product-info"><h3>${esc(combo.name)}</h3><p>${esc(combo.description || 'Monte cada açaí do seu jeito.')}</p><div class="model-product-bottom"><strong>${money(combo.priceCents)}</strong><button type="button" class="model-add" data-model-combo="${esc(combo.id)}">Montar combo</button></div></div></article>`;
   }
   function favoriteCard(favorite) {
     const product = state.products.find(
@@ -383,13 +391,18 @@
   function renderCatalog() {
     const r = root();
     if (!r) return;
+    const categories = ['Todos', ...(state.menu?.combos?.length ? ['Combos'] : []), 'Açaí Tradicional', 'Açaís Trufados', 'Sorvetes', 'Favoritos'];
+    const tabs = r.querySelector('.model-tabs');
+    if (tabs) tabs.innerHTML = categories.map((category) => `<button type="button" role="tab" data-model-category="${category}" aria-selected="${category === state.category}">${category}</button>`).join('');
     r.querySelectorAll('[data-model-category]').forEach((button) => {
       const active = button.dataset.modelCategory === state.category;
       button.classList.toggle('selected', active);
       button.setAttribute('aria-selected', String(active));
     });
     const grid = r.querySelector('#model-grid');
-    if (state.category === 'Favoritos') {
+    if (state.category === 'Combos') {
+      grid.innerHTML = (state.menu?.combos || []).map(comboCard).join('') || '<p class="model-empty">Nenhum combo disponível.</p>';
+    } else if (state.category === 'Favoritos') {
       grid.innerHTML = state.favorites.length
         ? state.favorites.map(favoriteCard).join('')
         : '<div class="model-empty model-favorites-empty"><h3>Seus favoritos aparecem aqui</h3><p>Monte uma combinação, dê um nome e salve para pedir de novo com um toque.</p></div>';
@@ -424,6 +437,8 @@
   function builder() {
     const product = selectedProduct();
     if (!product) return '';
+    const combo = state.active?.comboId ? state.menu?.combos?.find((entry) => entry.id === state.active.comboId) : null;
+    const comboSlot = combo?.slots?.[state.active.slotIndex] || null;
     const draft = state.draft || {
       sizeId: product.sizes.find((s) => !s.soldOut)?.id || product.sizes[0]?.id,
       optionIds: [],
@@ -436,18 +451,19 @@
       halfIceCream: false
     };
     const sizes = product.sizes
+      .filter((size) => !comboSlot || Number(size.id) === Number(comboSlot.sizeId))
       .map(
         (size) =>
           `<button type="button" class="model-size ${Number(draft.sizeId) === Number(size.id) ? 'chosen' : ''}" data-model-size="${size.id}" ${size.soldOut ? 'disabled' : ''}><span>${esc(size.name)}</span><b>${size.soldOut ? 'Esgotado' : money(size.price)}</b></button>`
       )
       .join('');
-    const toppings = optionsBy('topping')
+    const toppings = optionsBy('topping').filter((option) => !comboSlot || Number(option.price_cents ?? option.price) === 0)
       .map((option) => builderOption(option, draft, 'option'))
       .join('');
-    const syrups = optionsBy('syrup')
+    const syrups = optionsBy('syrup').filter((option) => !comboSlot || Number(option.price_cents ?? option.price) === 0)
       .map((option) => builderOption(option, draft, 'sauce'))
       .join('');
-    const extras = [...optionsBy('extra'), ...optionsBy('mousse')]
+    const extras = (comboSlot ? [] : [...optionsBy('extra'), ...optionsBy('mousse')])
       .map((option) => builderOption(option, draft, 'extra'))
       .join('');
     const size = productSize(product, draft.sizeId);
@@ -482,7 +498,9 @@
             : ''
         }</fieldset>`
       : '';
-    return `<div class="model-modal model-builder" role="dialog" aria-modal="true" aria-label="Montar ${esc(product.name)}"><div class="model-modal-head"><button type="button" data-model-close>← Cardápio</button><button type="button" class="model-x" data-model-close aria-label="Fechar">×</button></div><div class="model-builder-content"><div class="model-builder-image"><img src="${esc(imageFor(product))}" alt=""><span class="model-eyebrow">MONTE DO SEU JEITO</span><h2>${esc(product.name)}</h2><p>${esc(product.description || '')}</p></div><div class="model-builder-form"><div class="model-step"><b>01</b><div><h3>Escolha o tamanho</h3><p>O preço é atualizado na hora.</p></div></div><div class="model-sizes">${sizes}</div>${halfChoice}${customizable ? `<div class="model-step"><b>02</b><div><h3>Acompanhamentos <i>até ${Number(state.store?.maxFreeToppings || 5)} opções</i></h3><p>Em qualquer opção paga, cada camada após a primeira custa R$ 1,00 a menos.</p></div></div><div class="model-options">${toppings || '<p class="model-muted">Nenhuma opção disponível.</p>'}</div><div class="model-step"><b>03</b><div><h3>Escolha 1 calda</h3></div></div><div class="model-options">${syrups || '<p class="model-muted">Nenhuma calda disponível.</p>'}</div><div class="model-step"><b>04</b><div><h3>Adicionais e mousses</h3></div></div><div class="model-options">${extras || '<p class="model-muted">Nenhum adicional disponível.</p>'}</div>` : ''}<label class="model-field">Observação<textarea data-model-note rows="2" maxlength="1000" placeholder="Ex.: banana à parte">${esc(draft.note)}</textarea></label><div class="model-save-favorite"><label class="model-field">Nome para salvar esta combinação<input data-model-favorite-name value="${esc(draft.favoriteName || '')}" maxlength="40" placeholder="Ex.: Meu açaí de sempre"></label><button type="button" class="model-favorite-save" data-model-save-favorite>Salvar nos favoritos</button></div><div class="model-builder-foot"><div class="model-stepper"><button type="button" data-model-qty="-" aria-label="Diminuir quantidade">−</button><b>${draft.quantity}</b><button type="button" data-model-qty="+" aria-label="Aumentar quantidade">+</button></div><button type="button" class="model-primary" data-model-add>Adicionar · ${money(unitPrice * draft.quantity)} 🛍</button></div></div></div></div>`;
+    const doneCount = state.active?.completedSlots?.filter(Boolean).length || 0;
+    const comboSlotNav = combo ? `<div class="model-combo-slots" aria-label="Progresso do combo"><p>${doneCount} de ${combo.slots.length} montados</p>${combo.slots.map((slot, index) => { const completed = state.active.completedSlots[index]; const summary = completed ? (completed.optionIds || []).map((id) => optionById(id)?.name).filter(Boolean).join(', ') || 'Sem adicionais' : 'Pendente'; return `<button type="button" class="model-combo-slot ${completed ? 'complete' : 'pending'}" data-model-edit-slot="${index}" aria-current="${index === state.active.slotIndex ? 'step' : 'false'}"><span>${completed ? '✓' : '○'} ${esc(slot.name)}</span><small>${esc(summary)}</small></button>`; }).join('')}</div>` : '';
+    return `<div class="model-modal model-builder" role="dialog" aria-modal="true" aria-label="Montar ${esc(comboSlot ? comboSlot.name : product.name)}"><div class="model-modal-head"><button type="button" data-model-close>← ${comboSlot ? 'Voltar ao combo' : 'Cardápio'}</button><button type="button" class="model-x" data-model-close aria-label="Fechar">×</button></div><div class="model-builder-content"><div class="model-builder-image"><img src="${esc(imageFor(product))}" alt=""><span class="model-eyebrow">${comboSlot ? `COMBO · ${doneCount} DE ${combo.slots.length} MONTADOS` : 'MONTE DO SEU JEITO'}</span><h2>${esc(comboSlot ? comboSlot.name : product.name)}</h2><p>${esc(comboSlot ? `Preço do combo: ${money(combo.priceCents)}. Escolha apenas opções gratuitas.` : product.description || '')}</p></div><div class="model-builder-form">${comboSlotNav}${comboSlot && state.active.slotIndex > 0 ? '<button type="button" class="model-more" data-model-copy-slot>Repetir a montagem do primeiro açaí</button>' : ''}<div class="model-step"><b>01</b><div><h3>${comboSlot ? `Montagem ${doneCount + 1} de ${combo.slots.length}` : 'Escolha o tamanho'}</h3><p>${comboSlot ? 'Tamanho fixo incluído no preço.' : 'O preço é atualizado na hora.'}</p></div></div><div class="model-sizes">${sizes}</div>${comboSlot ? '' : halfChoice}${customizable ? `<div class="model-step"><b>02</b><div><h3>Acompanhamentos <i>até ${Number(state.store?.maxFreeToppings || 5)} opções</i></h3></div></div><div class="model-options">${toppings || '<p class="model-muted">Nenhuma opção disponível.</p>'}</div><div class="model-step"><b>03</b><div><h3>Escolha 1 calda</h3></div></div><div class="model-options">${syrups || '<p class="model-muted">Nenhuma calda disponível.</p>'}</div>${comboSlot ? '' : `<div class="model-step"><b>04</b><div><h3>Adicionais e mousses</h3></div></div><div class="model-options">${extras || '<p class="model-muted">Nenhum adicional disponível.</p>'}</div>`}` : ''}<div class="model-builder-foot">${comboSlot ? '' : `<div class="model-stepper"><button type="button" data-model-qty="-" aria-label="Diminuir quantidade">−</button><b>${draft.quantity}</b><button type="button" data-model-qty="+" aria-label="Aumentar quantidade">+</button></div>`}<button type="button" class="model-primary" data-model-add>${comboSlot ? (doneCount + 1 < combo.slots.length ? 'Salvar e montar próximo' : `Adicionar combo · ${money(combo.priceCents)}`) : `Adicionar · ${money(unitPrice * draft.quantity)} 🛍`}</button></div></div></div></div>`;
   }
   function cartDrawer() {
     const items = state.cart
@@ -494,7 +512,8 @@
           ? halfIceCreamName(item.halfIceCreamId) ||
             'Sabor de sorvete indisponível'
           : '';
-        return `<article class="model-cart-item"><img src="${esc(imageFor(item.product))}" alt="" loading="lazy" decoding="async"><div><div class="model-cart-top"><div><h3>${esc(item.product.name)}</h3><small>${esc(productSize(item.product, item.sizeId)?.name || '')}${halfName ? ` · ${esc(halfName)}` : ''}${options ? ` · ${esc(options)}` : ''}</small>${item.note ? `<small>Obs.: ${esc(item.note)}</small>` : ''}</div><button type="button" data-model-remove="${esc(item.id)}" aria-label="Remover ${esc(item.product.name)}">×</button></div><div class="model-cart-bottom"><div class="model-stepper mini"><button type="button" data-model-cart-qty="${esc(item.id)}:-" aria-label="Diminuir quantidade">−</button><b>${item.quantity}</b><button type="button" data-model-cart-qty="${esc(item.id)}:+" aria-label="Aumentar quantidade">+</button></div><strong>${money(itemTotal(item))}</strong></div></div></article>`;
+        const comboDetails = item.type === 'combo' ? (item.slots || []).map((slot) => `${esc(slot.name)}: ${esc(productSize(state.products.find((product) => product.type === 'traditional'), slot.sizeId)?.name || slot.size || '')} · ${esc((slot.optionIds || []).map((id) => optionById(id)?.name).filter(Boolean).join(', ') || 'sem adicionais')}`).join('<br>') : '';
+        return `<article class="model-cart-item"><img src="${esc(imageFor(item.product))}" alt="" loading="lazy" decoding="async"><div><div class="model-cart-top"><div><h3>${esc(item.product.name)}</h3>${item.type === 'combo' ? `<small>${comboDetails}</small>` : `<small>${esc(productSize(item.product, item.sizeId)?.name || '')}${halfName ? ` · ${esc(halfName)}` : ''}${options ? ` · ${esc(options)}` : ''}</small>`}${item.note ? `<small>Obs.: ${esc(item.note)}</small>` : ''}</div><button type="button" data-model-remove="${esc(item.id)}" aria-label="Remover ${esc(item.product.name)}">×</button></div><div class="model-cart-bottom"><span>${item.type === 'combo' ? '1 combo' : `<div class="model-stepper mini"><button type="button" data-model-cart-qty="${esc(item.id)}:-" aria-label="Diminuir quantidade">−</button><b>${item.quantity}</b><button type="button" data-model-cart-qty="${esc(item.id)}:+" aria-label="Aumentar quantidade">+</button></div>`}</span><strong>${money(itemTotal(item))}</strong></div></div></article>`;
       })
       .join('');
     const header = state.checkout
@@ -631,6 +650,7 @@
   function renderOverlay() {
     const r = root(),
       overlay = r.querySelector('#model-overlay');
+    persistComboDraft();
     const scrollTargets = ['.model-modal', '.model-cart-scroll'];
     const savedScroll = scrollTargets.map(
       (selector) => overlay.querySelector(selector)?.scrollTop ?? null
@@ -699,6 +719,10 @@
     const whatsappMoney = (value) => money(value).replace(/\u00a0/g, ' ');
     const items = (order.items || [])
       .map((item) => {
+        if (item.type === 'combo') {
+          const slots = (item.slots || []).map((slot) => `  ${slot.name || 'Açaí'} (${slot.size}): ${(slot.options || []).map((option) => option.name).join(', ') || 'Sem adicionais'}`).join('\n');
+          return `- ${item.product} — ${whatsappMoney(item.lineTotalCents)}\n${slots}`;
+        }
         const details = [];
         if (item.halfIceCream?.name)
           details.push(`Metade com sorvete de ${item.halfIceCream.name}`);
@@ -791,6 +815,22 @@
     };
     renderOverlay();
   }
+  function openCombo(comboId) {
+    const combo = state.menu?.combos?.find((entry) => entry.id === comboId);
+    const product = state.products.find((entry) => entry.type === 'traditional');
+    const first = combo?.slots?.[0];
+    if (!combo || !product || !first?.size || first.size.soldOut) return toast('Este combo não está disponível no momento.');
+    state.active = { productId: product.id, comboId: combo.id, slotIndex: 0, completedSlots: [] };
+    state.draft = { sizeId: first.size.id, optionIds: [], optionLayers: {}, quantity: 1, note: '', sauceId: null, favoriteName: '', halfIceCreamId: null, halfIceCream: false };
+    persistComboDraft();
+    renderOverlay();
+  }
+  function persistComboDraft() {
+    try {
+      if (state.active?.comboId) localStorage.setItem(COMBO_DRAFT_KEY, JSON.stringify({ active: state.active, draft: state.draft }));
+      else localStorage.removeItem(COMBO_DRAFT_KEY);
+    } catch {}
+  }
   function addDraft(openDrawer = false) {
     const product = selectedProduct(),
       draft = state.draft,
@@ -806,6 +846,32 @@
       );
     const ids = allDraftIds(draft),
       names = ids.map((id) => optionById(id)?.name).filter(Boolean);
+    if (state.active.comboId) {
+      const combo = state.menu.combos.find((entry) => entry.id === state.active.comboId);
+      const slot = combo?.slots?.[state.active.slotIndex];
+      if (!slot || Number(size.id) !== Number(slot.sizeId) || ids.some((id) => isPaidOption(optionById(id))) || draft.halfIceCreamId || Object.keys(draft.optionLayers || {}).length)
+        return toast('Este slot aceita somente o tamanho e as opções gratuitas permitidas.');
+      state.active.completedSlots[state.active.slotIndex] = { slotId: slot.id, sizeId: size.id, optionIds: ids };
+      const nextIndex = state.active.completedSlots.findIndex((entry, index) => !entry || entry.slotId !== combo.slots[index]?.id);
+      if (nextIndex >= 0) {
+        state.active.slotIndex = nextIndex;
+        const next = combo.slots[nextIndex];
+        state.draft = { sizeId: next.size.id, optionIds: [], optionLayers: {}, quantity: 1, note: '', sauceId: null, favoriteName: '', halfIceCreamId: null, halfIceCream: false };
+        persistComboDraft();
+        renderOverlay();
+        return;
+      }
+      state.cart.push({ id: `${Date.now()}-${Math.random()}`, type: 'combo', comboId: combo.id, product: { name: combo.name, image_url: combo.image_url, type: 'combo' }, slots: state.active.completedSlots.filter(Boolean), quantity: 1, unitPriceCents: combo.priceCents });
+      persistCart();
+      state.active = null;
+      persistComboDraft();
+      state.drawer = openDrawer;
+      state.checkout = false;
+      toast('Combo adicionado à sacola.');
+      renderCatalog();
+      renderOverlay();
+      return;
+    }
     const unit =
       Number(size.price) +
       ids.reduce(
@@ -957,7 +1023,8 @@
     const query = new URLSearchParams({
       code,
       subtotalCents: String(subtotal()),
-      itemCount: String(cartCount())
+      itemCount: String(state.cart.filter((item) => item.type !== 'combo').reduce((sum, item) => sum + Number(item.quantity || 0), 0)),
+      hasCombo: String(state.cart.some((item) => item.type === 'combo'))
     });
     api(`/coupons/validate?${query}`)
       .then((value) => {
@@ -1083,13 +1150,9 @@
           couponCode: state.coupon,
           notes,
           scheduledFor: state.scheduleValue || undefined,
-          items: state.cart.map((item) => ({
-            sizeId: item.sizeId,
-            optionIds: item.optionIds,
-            optionLayers: item.optionLayers || {},
-            halfIceCreamId: item.halfIceCreamId || undefined,
-            quantity: item.quantity
-          }))
+          items: state.cart.map((item) => item.type === 'combo'
+            ? { type: 'combo', comboId: item.comboId, slots: item.slots }
+            : { sizeId: item.sizeId, optionIds: item.optionIds, optionLayers: item.optionLayers || {}, halfIceCreamId: item.halfIceCreamId || undefined, quantity: item.quantity })
         })
       });
       const whatsappUrl = orderWhatsAppUrl(result);
@@ -1174,6 +1237,37 @@
       }
       const open = event.target.closest('[data-model-open]');
       if (open) return openBuilder(open.dataset.modelOpen);
+      const comboButton = event.target.closest('[data-model-combo]');
+      if (comboButton) return openCombo(comboButton.dataset.modelCombo);
+      const editSlot = event.target.closest('[data-model-edit-slot]');
+      if (editSlot && state.active?.comboId) {
+        const index = Number(editSlot.dataset.modelEditSlot);
+        const completed = state.active.completedSlots[index];
+        if (completed) {
+          state.active.slotIndex = index;
+          const options = (completed.optionIds || []).map(optionById).filter(Boolean);
+          state.draft = {
+            sizeId: completed.sizeId,
+            optionIds: options.filter((option) => option.category !== 'syrup').map((option) => option.id),
+            sauceId: options.find((option) => option.category === 'syrup')?.id || null,
+            optionLayers: {}, quantity: 1, note: '', favoriteName: '', halfIceCreamId: null, halfIceCream: false
+          };
+          persistComboDraft();
+          renderOverlay();
+        }
+        return;
+      }
+      if (event.target.closest('[data-model-copy-slot]')) {
+        const firstSlot = state.active?.completedSlots?.[0];
+        if (firstSlot) {
+          const options = (firstSlot.optionIds || []).map(optionById).filter(Boolean);
+          state.draft.optionIds = options.filter((option) => option.category !== 'syrup').map((option) => option.id);
+          state.draft.sauceId = options.find((option) => option.category === 'syrup')?.id || null;
+          state.draft.optionLayers = {};
+          renderOverlay();
+        }
+        return;
+      }
       if (event.target.closest('[data-model-open-drawer]')) {
         state.drawer = true;
         state.checkout = false;
@@ -1181,7 +1275,9 @@
         return;
       }
       if (event.target.closest('[data-model-close]')) {
+        if (state.active?.comboId && state.active.completedSlots.length < (state.menu?.combos?.find((item) => item.id === state.active.comboId)?.slots?.length || 0) && !window.confirm('A montagem do combo ainda está incompleta. Sair e apagar o progresso?')) return;
         state.active = null;
+        persistComboDraft();
         state.drawer = false;
         renderOverlay();
         return;
@@ -1519,6 +1615,15 @@
           (product) => product.sizes?.length
         );
         try {
+          const saved = JSON.parse(localStorage.getItem(COMBO_DRAFT_KEY) || 'null');
+          const combo = menu.combos?.find((entry) => entry.id === saved?.active?.comboId);
+          if (combo && saved.active.slotIndex < combo.slots.length && Array.isArray(saved.active.completedSlots)) {
+            state.active = saved.active;
+            state.draft = saved.draft;
+            state.category = 'Combos';
+          } else localStorage.removeItem(COMBO_DRAFT_KEY);
+        } catch { localStorage.removeItem(COMBO_DRAFT_KEY); }
+        try {
           state.cart = JSON.parse(
             localStorage.getItem('acaiModelCart') || '[]'
           ).filter(
@@ -1527,12 +1632,13 @@
               Number.isInteger(Number(item.quantity)) &&
               Number(item.quantity) > 0 &&
               Number(item.quantity) <= 20 &&
-              productSize(item.product, item.sizeId)
+              (item.type === 'combo' ? state.menu.combos?.some((combo) => combo.id === item.comboId) : productSize(item.product, item.sizeId))
           );
         } catch {
           state.cart = [];
         }
         renderCatalog();
+        if (state.active) renderOverlay();
         if (typeof loadReviews === 'function') loadReviews();
       })
       .catch((error) => {

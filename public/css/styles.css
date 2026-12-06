@@ -379,6 +379,14 @@ html[data-theme="dark"] .store-banner-btn{background:#7b36a8}
   .favorite-card{flex-direction:column;align-items:stretch}.favorite-actions .button{flex:1}
   .favorite-save .button{flex:1}
 }
+
+.model-combo-slots{display:grid;gap:8px;margin:0 0 18px;padding:13px;border-radius:14px;background:#f5eef8}
+.model-combo-slots>p{margin:0;color:var(--purple2);font-size:.86rem;font-weight:700}
+.model-combo-slot{display:grid;gap:3px;width:100%;min-height:54px;padding:10px 12px;text-align:left;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.model-combo-slot span{font-weight:700}.model-combo-slot small{color:var(--muted);overflow-wrap:anywhere}
+.model-combo-slot.complete{border-color:#91c94b}.model-combo-slot[aria-current="step"]{outline:2px solid var(--purple2);outline-offset:1px}
+.model-combo-slot:focus-visible{outline:3px solid var(--purple2);outline-offset:2px}
+html[data-theme="dark"] .model-combo-slots{background:#2a1838}html[data-theme="dark"] .model-combo-slot{background:#1f1229;border-color:#3a2650;color:var(--ink)}
 @media(max-width:360px){
   .segmented{grid-template-columns:1fr}
   .brand{font-size:.92rem}.header-left{gap:7px}
@@ -1134,3 +1142,6 @@ html:not([data-theme="dark"]) .cart-card h3,
 html:not([data-theme="dark"]) .review-form h3,
 html:not([data-theme="dark"]) .acai-gallery-caption h3 { color: #22092f; }
 html:not([data-theme="dark"]) .hero h1 span { color: #4a1266; }
+
+/* Cadastro de combos montáveis */
+.combo-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0}.combo-fields>label{display:flex;flex-direction:column;gap:6px}.combo-fields .combo-wide{grid-column:1/-1}.combo-slot-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(180px,1fr) auto;gap:10px;align-items:end;padding:12px 0;border-bottom:1px solid var(--line,#ddd)}.combo-slot-row label{display:flex;flex-direction:column;gap:6px}.combo-admin-form{padding:8px 0}.combo-slot-list{margin:12px 0}.combo-admin-form h4{margin:16px 0 4px}@media(max-width:600px){.combo-slot-row{grid-template-columns:1fr 1fr}.combo-slot-row button{grid-column:1/-1;min-height:44px}.combo-admin-form button{min-height:44px}}

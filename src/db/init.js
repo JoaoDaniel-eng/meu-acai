@@ -19,6 +19,14 @@ CREATE TABLE IF NOT EXISTS options (
   price_cents INTEGER NOT NULL DEFAULT 0 CHECK(price_cents >= 0), active BOOLEAN NOT NULL DEFAULT TRUE,
   sort_order INTEGER NOT NULL DEFAULT 0, UNIQUE(name, category)
 );
+CREATE TABLE IF NOT EXISTS combos (
+  id VARCHAR(80) PRIMARY KEY CHECK(id ~ '^[a-z0-9][a-z0-9_-]{1,79}$'),
+  name VARCHAR(120) NOT NULL, description VARCHAR(500) NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '',
+  price_cents INTEGER NOT NULL CHECK(price_cents > 0 AND price_cents <= 2000000),
+  active BOOLEAN NOT NULL DEFAULT TRUE, sort_order INTEGER NOT NULL DEFAULT 0,
+  slots JSONB NOT NULL CHECK(jsonb_typeof(slots)='array'), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE TABLE IF NOT EXISTS delivery_zones (
   id SERIAL PRIMARY KEY, name VARCHAR(120) NOT NULL UNIQUE, fee_cents INTEGER NOT NULL CHECK(fee_cents >= 0),
   active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -591,6 +599,52 @@ export async function initializeDatabase() {
       'INSERT INTO options(name,category,price_cents,sort_order) VALUES($1,$2,$3,$4) ON CONFLICT(name,category) DO NOTHING',
       [item.name, item.category, item.price, item.sort]
     );
+  // Combos de exemplo entram apenas uma vez; alterações feitas no painel não são sobrescritas no reinício.
+  const comboSeed = await db.query(
+    "INSERT INTO settings(key,value) VALUES('montable_combos_seed_v1','1') ON CONFLICT(key) DO NOTHING RETURNING key"
+  );
+  if (comboSeed.rowCount) {
+    const baseProduct = (
+      await db.query(
+        "SELECT id FROM products WHERE product_type='traditional' ORDER BY sort_order,id LIMIT 1"
+      )
+    ).rows[0]?.id;
+    const sizes = baseProduct
+      ? (
+          await db.query(
+            'SELECT id,name FROM product_sizes WHERE product_id=$1',
+            [baseProduct]
+          )
+        ).rows
+      : [];
+    const sizeId = (name) =>
+      sizes.find((size) => size.name.toLowerCase() === name.toLowerCase())?.id;
+    const catalog = [
+      ['casal-delivery', 'Casal Delivery', '2 açaís de 500 ml para montar separadamente. Sugestão da casa: Nutella.', 4000, ['500 ml', '500 ml']],
+      ['familia-delivery', 'Família Delivery', '1 pote de 1 litro e 1 açaí de 500 ml para montar do seu jeito.', 5200, ['Pote de 1 litro', '500 ml']],
+      ['acai-com-mousse', 'Açaí com Mousse', '1 açaí de 500 ml para montar. Sugestão da casa: mousse e morango congelado.', 2500, ['500 ml']],
+      ['noite-de-filme', 'Noite de Filme', '2 açaís de 700 ml para montar separadamente. Sugestão da casa: gotas de chocolate e banana fresca.', 4700, ['700 ml', '700 ml']],
+      ['pra-experimentar', 'Pra Experimentar', '2 açaís de 300 ml para montar separadamente. Sugestão da casa: doce de leite.', 2500, ['300 ml', '300 ml']]
+    ];
+    for (const [sortOrder, [id, name, description, priceCents, slotSizes]] of catalog.entries()) {
+      const slots = slotSizes.map((sizeName, index) => ({
+        id: `acai-${index + 1}`,
+        name: slotSizes.length > 1 ? `Açaí ${index + 1}` : 'Açaí',
+        type: 'acai',
+        sizeId: sizeId(sizeName),
+        required: true,
+        acceptsPaidExtras: false
+      }));
+      if (slots.some((slot) => !slot.sizeId)) {
+        console.warn(`Combo inicial “${name}” ignorado: tamanho de açaí ausente.`);
+        continue;
+      }
+      await db.query(
+        'INSERT INTO combos(id,name,description,image_url,price_cents,active,sort_order,slots) VALUES($1,$2,$3,$4,$5,TRUE,$6,$7::jsonb) ON CONFLICT(id) DO NOTHING',
+        [id, name, description, '/images/acai-tradicional-cliente.webp', priceCents, sortOrder, JSON.stringify(slots)]
+      );
+    }
+  }
   // Desativa zonas antigas de demonstração que não pertencem à área de entrega solicitada.
   await db.query(
     'UPDATE delivery_zones SET active=FALSE WHERE name = ANY($1::text[])',
