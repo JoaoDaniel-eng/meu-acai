@@ -648,14 +648,14 @@ export async function initializeDatabase() {
       [
         'noite-de-filme',
         'Noite de Filme',
-        '2 açaís de 700 ml para montar separadamente. Sugestão da casa: gotas de chocolate e banana fresca.',
+        '2 açaís de 700 ml para montar separadamente, com gotas de chocolate grátis e banana fresca grátis, inclusas no combo.',
         4700,
         ['700 ml', '700 ml']
       ],
       [
         'pra-experimentar',
         'Pra Experimentar',
-        '2 açaís de 300 ml para montar separadamente. Sugestão da casa: doce de leite.',
+        '2 açaís de 300 ml para montar separadamente, com doce de leite grátis, incluso no combo.',
         2500,
         ['300 ml', '300 ml']
       ]
@@ -709,6 +709,22 @@ export async function initializeDatabase() {
         { id: 'morango', name: 'Mousse de Morango' },
         { id: 'maracuja', name: 'Mousse de Maracujá' }
       ])
+    ]
+  );
+  await db.query(
+    'UPDATE combos SET description=$1,updated_at=NOW() WHERE id=$2 AND description=$3',
+    [
+      '2 açaís de 700 ml para montar separadamente, com gotas de chocolate grátis e banana fresca grátis, inclusas no combo.',
+      'noite-de-filme',
+      '2 açaís de 700 ml para montar separadamente. Sugestão da casa: gotas de chocolate e banana fresca.'
+    ]
+  );
+  await db.query(
+    'UPDATE combos SET description=$1,updated_at=NOW() WHERE id=$2 AND description=$3',
+    [
+      '2 açaís de 300 ml para montar separadamente, com doce de leite grátis, incluso no combo.',
+      'pra-experimentar',
+      '2 açaís de 300 ml para montar separadamente. Sugestão da casa: doce de leite.'
     ]
   );
   // Desativa zonas antigas de demonstração que não pertencem à área de entrega solicitada.
