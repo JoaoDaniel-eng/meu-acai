@@ -852,7 +852,10 @@
       if (!slot || Number(size.id) !== Number(slot.sizeId) || ids.some((id) => isPaidOption(optionById(id))) || draft.halfIceCreamId || Object.keys(draft.optionLayers || {}).length)
         return toast('Este slot aceita somente o tamanho e as opções gratuitas permitidas.');
       state.active.completedSlots[state.active.slotIndex] = { slotId: slot.id, sizeId: size.id, optionIds: ids };
-      const nextIndex = state.active.completedSlots.findIndex((entry, index) => !entry || entry.slotId !== combo.slots[index]?.id);
+      const nextIndex = combo.slots.findIndex((configuredSlot, index) => {
+        const completedSlot = state.active.completedSlots[index];
+        return !completedSlot || completedSlot.slotId !== configuredSlot.id;
+      });
       if (nextIndex >= 0) {
         state.active.slotIndex = nextIndex;
         const next = combo.slots[nextIndex];
