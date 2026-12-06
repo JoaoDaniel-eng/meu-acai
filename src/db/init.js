@@ -619,32 +619,98 @@ export async function initializeDatabase() {
       : [];
     const sizeId = (name) =>
       sizes.find((size) => size.name.toLowerCase() === name.toLowerCase())?.id;
-    const catalog = [
-      ['casal-delivery', 'Casal Delivery', '2 açaís de 500 ml para montar separadamente. Sugestão da casa: Nutella.', 4000, ['500 ml', '500 ml']],
-      ['familia-delivery', 'Família Delivery', '1 pote de 1 litro e 1 açaí de 500 ml para montar do seu jeito.', 5200, ['Pote de 1 litro', '500 ml']],
-      ['acai-com-mousse', 'Açaí com Mousse', '1 açaí de 500 ml para montar. Sugestão da casa: mousse e morango congelado.', 2500, ['500 ml']],
-      ['noite-de-filme', 'Noite de Filme', '2 açaís de 700 ml para montar separadamente. Sugestão da casa: gotas de chocolate e banana fresca.', 4700, ['700 ml', '700 ml']],
-      ['pra-experimentar', 'Pra Experimentar', '2 açaís de 300 ml para montar separadamente. Sugestão da casa: doce de leite.', 2500, ['300 ml', '300 ml']]
+    const includedMousses = [
+      { id: 'morango', name: 'Mousse de Morango' },
+      { id: 'maracuja', name: 'Mousse de Maracujá' }
     ];
-    for (const [sortOrder, [id, name, description, priceCents, slotSizes]] of catalog.entries()) {
+    const catalog = [
+      [
+        'casal-delivery',
+        'Casal Delivery',
+        '2 açaís de 500 ml para montar separadamente. Nutella da casa grátis, inclusa no combo.',
+        4000,
+        ['500 ml', '500 ml']
+      ],
+      [
+        'familia-delivery',
+        'Família Delivery',
+        '1 pote de 1 litro e 1 açaí de 500 ml para montar do seu jeito.',
+        5200,
+        ['Pote de 1 litro', '500 ml']
+      ],
+      [
+        'acai-com-mousse',
+        'Açaí com Mousse',
+        '1 açaí de 500 ml para montar, com mousse de morango ou de maracujá à sua escolha.',
+        2500,
+        ['500 ml']
+      ],
+      [
+        'noite-de-filme',
+        'Noite de Filme',
+        '2 açaís de 700 ml para montar separadamente. Sugestão da casa: gotas de chocolate e banana fresca.',
+        4700,
+        ['700 ml', '700 ml']
+      ],
+      [
+        'pra-experimentar',
+        'Pra Experimentar',
+        '2 açaís de 300 ml para montar separadamente. Sugestão da casa: doce de leite.',
+        2500,
+        ['300 ml', '300 ml']
+      ]
+    ];
+    for (const [
+      sortOrder,
+      [id, name, description, priceCents, slotSizes]
+    ] of catalog.entries()) {
       const slots = slotSizes.map((sizeName, index) => ({
         id: `acai-${index + 1}`,
         name: slotSizes.length > 1 ? `Açaí ${index + 1}` : 'Açaí',
         type: 'acai',
         sizeId: sizeId(sizeName),
         required: true,
-        acceptsPaidExtras: false
+        acceptsPaidExtras: false,
+        ...(id === 'acai-com-mousse' ? { includedMousses } : {})
       }));
       if (slots.some((slot) => !slot.sizeId)) {
-        console.warn(`Combo inicial “${name}” ignorado: tamanho de açaí ausente.`);
+        console.warn(
+          `Combo inicial “${name}” ignorado: tamanho de açaí ausente.`
+        );
         continue;
       }
       await db.query(
         'INSERT INTO combos(id,name,description,image_url,price_cents,active,sort_order,slots) VALUES($1,$2,$3,$4,$5,TRUE,$6,$7::jsonb) ON CONFLICT(id) DO NOTHING',
-        [id, name, description, '/images/acai-tradicional-cliente.webp', priceCents, sortOrder, JSON.stringify(slots)]
+        [
+          id,
+          name,
+          description,
+          '/images/acai-tradicional-cliente.webp',
+          priceCents,
+          sortOrder,
+          JSON.stringify(slots)
+        ]
       );
     }
   }
+  await db.query(
+    "UPDATE combos SET description=$1,updated_at=NOW() WHERE id='casal-delivery' AND description=$2",
+    [
+      '2 açaís de 500 ml para montar separadamente. Nutella da casa grátis, inclusa no combo.',
+      '2 açaís de 500 ml para montar separadamente. Sugestão da casa: Nutella.'
+    ]
+  );
+  await db.query(
+    "UPDATE combos SET description=CASE WHEN description=$1 THEN $2 ELSE description END, slots=CASE WHEN NOT ((slots->0) ? 'includedMousses') THEN jsonb_set(slots,'{0,includedMousses}',$3::jsonb,TRUE) ELSE slots END, updated_at=NOW() WHERE id='acai-com-mousse' AND jsonb_typeof(slots)='array' AND jsonb_array_length(slots)>0",
+    [
+      '1 açaí de 500 ml para montar. Sugestão da casa: mousse e morango congelado.',
+      '1 açaí de 500 ml para montar, com mousse de morango ou de maracujá à sua escolha.',
+      JSON.stringify([
+        { id: 'morango', name: 'Mousse de Morango' },
+        { id: 'maracuja', name: 'Mousse de Maracujá' }
+      ])
+    ]
+  );
   // Desativa zonas antigas de demonstração que não pertencem à área de entrega solicitada.
   await db.query(
     'UPDATE delivery_zones SET active=FALSE WHERE name = ANY($1::text[])',

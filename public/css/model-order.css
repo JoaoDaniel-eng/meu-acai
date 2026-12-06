@@ -62,9 +62,13 @@ html[data-theme="dark"] .model-checkout-body h3 { color: #fff !important; }
 .model-half-flavors{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px;margin:9px 0 0;padding-top:9px;border-top:1px solid #eee6dc}
 .model-half-flavors>span{grid-column:1/-1;font-size:11px;font-weight:700;color:#62566a}
 .model-half-toggle:focus-within,.model-half-flavor:focus-within{outline:2px solid #58266d;outline-offset:2px;border-radius:6px}
+.model-included-mousse{margin-top:2px}
+.model-included-mousse legend span{margin-left:5px;padding:3px 7px;border-radius:12px;background:#eaf0e5;color:#376b43;font-size:9px;font-weight:600}
+.model-included-mousse .model-chips{margin:8px 0 0}
 html[data-theme="dark"] .model-half-choice{background:#24152e;border-color:#6d547c;color:#fff}
 html[data-theme="dark"] .model-half-choice legend,html[data-theme="dark"] .model-half-flavors>span,html[data-theme="dark"] .model-half-flavor{color:#f1e7f5}
 html[data-theme="dark"] .model-half-flavors{border-color:#6d547c}
+html[data-theme="dark"] .model-included-mousse legend span{background:#2b3d27;color:#cfeeb0}
 html[data-theme="dark"] .model-half-toggle:focus-within,html[data-theme="dark"] .model-half-flavor:focus-within{outline-color:#a9df4c}
 @media(max-width:520px){.model-half-choice{padding:12px;margin-bottom:18px}.model-half-flavors{grid-template-columns:1fr 1fr}}
 

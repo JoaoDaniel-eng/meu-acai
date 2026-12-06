@@ -242,24 +242,43 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       return res.status(400).json({ error: 'Formato de item inválido.' });
     const comboInputs = items.filter((item) => item.type === 'combo');
     const regularItems = items.filter((item) => item.type !== 'combo');
-    const comboIds = [...new Set(comboInputs.map((item) => String(item.comboId || '')))];
-    if (comboIds.some((id) => !id)) return res.status(400).json({ error: 'Selecione um combo válido.' });
+    const comboIds = [
+      ...new Set(comboInputs.map((item) => String(item.comboId || '')))
+    ];
+    if (comboIds.some((id) => !id))
+      return res.status(400).json({ error: 'Selecione um combo válido.' });
     const comboRows = comboIds.length
-      ? (await db.query('SELECT id,name,description,image_url,price_cents,slots FROM combos WHERE id=ANY($1::varchar[]) AND active=true', [comboIds])).rows
+      ? (
+          await db.query(
+            'SELECT id,name,description,image_url,price_cents,slots FROM combos WHERE id=ANY($1::varchar[]) AND active=true',
+            [comboIds]
+          )
+        ).rows
       : [];
-    if (comboRows.length !== comboIds.length) return res.status(400).json({ error: 'Um dos combos não está mais disponível.' });
+    if (comboRows.length !== comboIds.length)
+      return res
+        .status(400)
+        .json({ error: 'Um dos combos não está mais disponível.' });
     const comboSelections = [];
     try {
       for (const input of comboInputs) {
         const combo = comboRows.find((row) => row.id === String(input.comboId));
-        comboSelections.push({ combo, selections: validateComboSelection(combo, input.slots) });
+        comboSelections.push({
+          combo,
+          selections: validateComboSelection(combo, input.slots)
+        });
       }
     } catch (error) {
-      if (error instanceof ComboError) return res.status(error.status).json({ error: error.message });
+      if (error instanceof ComboError)
+        return res.status(error.status).json({ error: error.message });
       throw error;
     }
-    const slotSizeIds = comboSelections.flatMap(({ selections }) => selections.map((selection) => selection.sizeId));
-    const sizeIds = [...new Set([...regularItems.map((i) => Number(i.sizeId)), ...slotSizeIds])];
+    const slotSizeIds = comboSelections.flatMap(({ selections }) =>
+      selections.map((selection) => selection.sizeId)
+    );
+    const sizeIds = [
+      ...new Set([...regularItems.map((i) => Number(i.sizeId)), ...slotSizeIds])
+    ];
     if (
       sizeIds.some((id) => !Number.isInteger(id) || id < 1) ||
       items.some(
@@ -286,8 +305,11 @@ async function createOrder(req, res, next, { quick = false } = {}) {
         .json({ error: 'Um dos tamanhos escolhidos não está disponível.' });
     const optionIds = [
       ...new Set(
-        [...regularItems, ...comboSelections.flatMap(({ selections }) => selections)].flatMap((i) =>
-          Array.isArray(i.optionIds) ? i.optionIds.map(Number) : []
+        [
+          ...regularItems,
+          ...comboSelections.flatMap(({ selections }) => selections)
+        ].flatMap((item) =>
+          Array.isArray(item.optionIds) ? item.optionIds.map(Number) : []
         )
       )
     ];
@@ -377,14 +399,34 @@ async function createOrder(req, res, next, { quick = false } = {}) {
     const comboStockItems = [];
     try {
       for (const { combo, selections } of comboSelections) {
-        const slots = selections.map(({ slot, sizeId, optionIds }) => {
-          const size = sizes.find((row) => row.id === sizeId);
-          const selectedOptions = optionIds.map((id) => optionMap.get(id));
-          validateComboOptions(selectedOptions, maxToppings);
-          const built = buildOrderItem({ size, options: selectedOptions, quantity: 1, maxToppings });
-          comboStockItems.push(built);
-          return { slotId: slot.id, name: slot.name, ...built };
-        });
+        const slots = selections.map(
+          ({ slot, sizeId, optionIds, includedMousse }) => {
+            const size = sizes.find((row) => row.id === sizeId);
+            const selectedOptions = optionIds.map((id) => optionMap.get(id));
+            validateComboOptions(selectedOptions, maxToppings);
+            const built = buildOrderItem({
+              size,
+              options: selectedOptions,
+              quantity: 1,
+              maxToppings
+            });
+            if (includedMousse)
+              built.options.push({
+                id: includedMousse.id,
+                name: includedMousse.name,
+                category: 'mousse',
+                priceCents: 0
+              });
+            comboStockItems.push(built);
+            return {
+              slotId: slot.id,
+              name: slot.name,
+              includedMousseId: includedMousse?.id || null,
+              includedMousse,
+              ...built
+            };
+          }
+        );
         normalized.push(comboOrderItem(combo, slots));
       }
     } catch (error) {
@@ -402,7 +444,13 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       )
     ).rows;
     const shortage = findStockShortage(
-      [...regularItems.map((item) => ({ sizeId: Number(item.sizeId), quantity: Number(item.quantity) })), ...comboStockItems.map((item) => ({ sizeId: item.sizeId, quantity: 1 }))],
+      [
+        ...regularItems.map((item) => ({
+          sizeId: Number(item.sizeId),
+          quantity: Number(item.quantity)
+        })),
+        ...comboStockItems.map((item) => ({ sizeId: item.sizeId, quantity: 1 }))
+      ],
       stockRows
     );
     if (shortage)
@@ -416,7 +464,9 @@ async function createOrder(req, res, next, { quick = false } = {}) {
     let couponRow = null;
     if (normalizedCoupon) {
       if (comboInputs.length)
-        return res.status(400).json({ error: 'Cupons não podem ser combinados com combos.' });
+        return res
+          .status(400)
+          .json({ error: 'Cupons não podem ser combinados com combos.' });
       // Cupom manual (da loja) vale para todos; cupom pessoal só para a conta dona e uma única vez (services/welcomeCoupon.js).
       const found = await findCouponByCode(db, normalizedCoupon);
       const problem = couponProblem(found, accountId);
@@ -425,7 +475,9 @@ async function createOrder(req, res, next, { quick = false } = {}) {
     }
     const pricing = priceOrder({
       subtotalCents: subtotal,
-      comboEligibleSubtotalCents: normalized.filter((item) => item.type !== 'combo').reduce((sum, item) => sum + item.lineTotalCents, 0),
+      comboEligibleSubtotalCents: normalized
+        .filter((item) => item.type !== 'combo')
+        .reduce((sum, item) => sum + item.lineTotalCents, 0),
       itemCount,
       deliveryFeeCents: zone.fee_cents,
       combo: comboRules(settings),
@@ -707,7 +759,11 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
           'Não é possível editar um pedido que já está sendo preparado. Para qualquer ajuste agora, fale com a loja pelo WhatsApp.'
       });
     const items = Array.isArray(req.body.items) ? req.body.items : null;
-    if (!items || (!items.length && !o.items.some((item) => item?.type === 'combo')) || items.length > 30)
+    if (
+      !items ||
+      (!items.length && !o.items.some((item) => item?.type === 'combo')) ||
+      items.length > 30
+    )
       return res
         .status(400)
         .json({ error: 'O pedido precisa ter pelo menos um item.' });
@@ -813,10 +869,14 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
     // Combos não são editáveis pela tela do cliente; preservamos a linha e o preço fechado do pedido original.
     const preservedCombos = old.filter((item) => item?.type === 'combo');
     normalized.push(...preservedCombos);
-    const stockSizeIds = [...new Set([
-      ...activeSizeIds,
-      ...preservedCombos.flatMap((item) => (item.slots || []).map((slot) => Number(slot.sizeId)))
-    ])];
+    const stockSizeIds = [
+      ...new Set([
+        ...activeSizeIds,
+        ...preservedCombos.flatMap((item) =>
+          (item.slots || []).map((slot) => Number(slot.sizeId))
+        )
+      ])
+    ];
     if (!normalized.length)
       return res
         .status(400)
@@ -832,7 +892,10 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
       )
     ).rows;
     const editShortage = findStockShortage(
-      flattenComboSlots(normalized).map((n) => ({ sizeId: n.sizeId, quantity: n.quantity })),
+      flattenComboSlots(normalized).map((n) => ({
+        sizeId: n.sizeId,
+        quantity: n.quantity
+      })),
       editStockRows
     );
     if (editShortage)
