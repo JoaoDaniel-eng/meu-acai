@@ -76,7 +76,10 @@ function paintStoreBanner() {
   el.classList.toggle('is-open', mode === 'open');
   el.classList.toggle('is-closed', mode === 'closed');
   el.classList.remove('hidden');
-  $('#store-banner-schedule').classList.remove('hidden');
+  const scheduleButton = $('#store-banner-schedule');
+  // Com a loja aberta, o botão leva a pedir agora; "agendar" só quando fechada.
+  scheduleButton.textContent = store.openNow ? 'Pedir agora' : 'Agendar pedido';
+  scheduleButton.classList.remove('hidden');
   $('#store-status').textContent = store.openNow
     ? `Pedidos até às ${store.closingTime}.`
     : 'Agendamento disponível para o próximo horário.';
