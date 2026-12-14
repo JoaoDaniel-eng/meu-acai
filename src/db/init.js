@@ -801,6 +801,76 @@ export async function initializeDatabase() {
         ['Providência']
       );
   }
+  // 2026-12-14 (ajuste da cliente): Parque de Pessegueiros também fica sem taxa, com
+  // acréscimo de R$ 2,00 por copo. Providência sem taxa é só até a ponte (antes de
+  // Andradas); depois da ponte volta a taxa de R$ 10,00, sem acréscimo. Cruzeiro não
+  // entra na mudança. Roda uma única vez (marcador em settings): depois o painel manda.
+  const cupSurchargeZonesV2 = await db.query(
+    "INSERT INTO settings(key,value) VALUES('zone_cup_surcharge_v2','1') ON CONFLICT(key) DO NOTHING RETURNING key"
+  );
+  if (cupSurchargeZonesV2.rowCount) {
+    const parque = await db.query(
+      'UPDATE delivery_zones SET fee_cents=0,cup_surcharge_cents=200 WHERE LOWER(TRIM(name))=LOWER(TRIM($1))',
+      ['Parque de Pessegueiros']
+    );
+    if (!parque.rowCount)
+      await db.query(
+        'INSERT INTO delivery_zones(name,fee_cents,cup_surcharge_cents) VALUES($1,0,200) ON CONFLICT(name) DO UPDATE SET fee_cents=0,cup_surcharge_cents=200',
+        ['Parque de Pessegueiros']
+      );
+    const providenciaRows = (
+      await db.query(
+        'SELECT id,name,active FROM delivery_zones WHERE LOWER(TRIM(name)) IN ($1,$2,$3) ORDER BY id',
+        [
+          'providência',
+          'providência (até a ponte)',
+          'providência (depois da ponte)'
+        ]
+      )
+    ).rows;
+    const byName = (name) =>
+      providenciaRows.find(
+        (row) => row.name.trim().toLowerCase() === name.toLowerCase()
+      );
+    const base = byName('Providência');
+    const atePonte = byName('Providência (até a ponte)');
+    const depoisPonte = byName('Providência (depois da ponte)');
+    const active = (atePonte || depoisPonte || base)?.active ?? true;
+    if (atePonte)
+      await db.query(
+        'UPDATE delivery_zones SET fee_cents=0,cup_surcharge_cents=200 WHERE id=$1',
+        [atePonte.id]
+      );
+    if (depoisPonte)
+      await db.query(
+        'UPDATE delivery_zones SET fee_cents=1000,cup_surcharge_cents=0 WHERE id=$1',
+        [depoisPonte.id]
+      );
+    if (base && !depoisPonte)
+      await db.query(
+        'UPDATE delivery_zones SET name=$1,fee_cents=1000,cup_surcharge_cents=0 WHERE id=$2',
+        ['Providência (depois da ponte)', base.id]
+      );
+    else if (base && !atePonte)
+      await db.query(
+        'UPDATE delivery_zones SET name=$1,fee_cents=0,cup_surcharge_cents=200 WHERE id=$2',
+        ['Providência (até a ponte)', base.id]
+      );
+    else if (base)
+      await db.query('UPDATE delivery_zones SET active=FALSE WHERE id=$1', [
+        base.id
+      ]);
+    if (!atePonte && !(base && depoisPonte))
+      await db.query(
+        'INSERT INTO delivery_zones(name,fee_cents,cup_surcharge_cents,active) VALUES($1,0,200,$2) ON CONFLICT(name) DO UPDATE SET fee_cents=0,cup_surcharge_cents=200,active=EXCLUDED.active',
+        ['Providência (até a ponte)', active]
+      );
+    if (!depoisPonte && !base)
+      await db.query(
+        'INSERT INTO delivery_zones(name,fee_cents,cup_surcharge_cents,active) VALUES($1,1000,0,$2) ON CONFLICT(name) DO UPDATE SET fee_cents=1000,cup_surcharge_cents=0,active=EXCLUDED.active',
+        ['Providência (depois da ponte)', active]
+      );
+  }
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
     await db.query(
