@@ -37,7 +37,12 @@ function receiptBody(o, via) {
           )}</strong></div>`
         : '';
       if (i.type === 'combo') {
-        const slots = (i.slots || []).map((slot) => `<div class="r-opt"><strong>${esc(slot.name)} · ${esc(slot.size)}</strong><br>${(slot.options || []).map((option) => esc(option.name)).join(', ') || 'sem adicionais'}</div>`).join('');
+        const slots = (i.slots || [])
+          .map(
+            (slot) =>
+              `<div class="r-opt"><strong>${esc(slot.name)} · ${esc(slot.size)}</strong><br>${(slot.options || []).map((option) => esc(option.name)).join(', ') || 'sem adicionais'}</div>`
+          )
+          .join('');
         return `<div class="r-item r-row"><span>1x COMBO · ${esc(i.product)}</span><span>${brl(i.lineTotalCents)}</span></div>${slots}`;
       }
       return `<div class="r-item r-row"><span>${esc(i.quantity)}x ${esc(i.size)}</span><span>${brl(i.lineTotalCents)}</span></div>${product}${half}<div class="r-opt">${opts}</div>`;
@@ -68,6 +73,8 @@ function receiptBody(o, via) {
       `Entrega${o.neighborhood ? ' (' + o.neighborhood + ')' : ''}`,
       brl(o.delivery_fee_cents)
     ]);
+  if (Number(o.cup_surcharge_cents) > 0)
+    lines.push(['Acréscimo por copo', brl(o.cup_surcharge_cents)]);
   if (Number(o.spoon_quantity) > 0)
     lines.push([
       `Colher${Number(o.spoon_quantity) > 1 ? 'es' : ''} (${Number(o.spoon_quantity)}x)`,

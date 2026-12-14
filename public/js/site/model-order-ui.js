@@ -254,8 +254,23 @@
     freeDeliveryApplies() ? 0 : Number(zone?.fee || 0);
   const deliveryFeeLabelForZone = (zone) => {
     const fee = deliveryFeeForZone(zone);
-    return fee ? money(fee) : 'Grátis';
+    const surcharge = Number(zone?.cupSurcharge || 0);
+    if (fee) return money(fee);
+    return surcharge ? `Grátis + ${money(surcharge)}/copo` : 'Grátis';
   };
+  // Copos do pedido: item avulso conta a quantidade; combo conta um por copo do combo.
+  const cupCount = () =>
+    state.cart.reduce(
+      (sum, item) =>
+        sum +
+        (item.type === 'combo'
+          ? (item.slots || []).length
+          : Number(item.quantity || 0)),
+      0
+    );
+  const cupSurchargePerCup = () =>
+    state.delivery === 'pickup' ? 0 : Number(selectedZone()?.cupSurcharge || 0);
+  const cupSurcharge = () => cupCount() * cupSurchargePerCup();
   const deliveryFee = () => {
     if (state.delivery === 'pickup' || !state.cart.length || !selectedZone())
       return 0;
@@ -273,6 +288,7 @@
       0,
       productsPaidCents() +
         deliveryFee() +
+        cupSurcharge() +
         Number(state.spoons || 0) * Number(state.store?.spoonPriceCents || 10)
     );
   const visibleProducts = () =>
@@ -683,7 +699,7 @@
       items
         ? '<button type="button" class="model-more" data-model-scroll-builder>＋ Pedir mais alguma coisa</button>'
         : ''
-    }<details class="model-coupon-details" ${state.couponDraft || state.couponData ? 'open' : ''}><summary>Tem cupom de desconto?</summary><div class="model-coupon"><input id="model-coupon" value="${esc(state.couponDraft || state.coupon)}" placeholder="Código do cupom" aria-label="Código do cupom"><button type="button" data-model-coupon>${state.couponData ? 'Validado ✓' : 'Aplicar'}</button></div></details><div class="model-sum"><span>Subtotal</span><span>${money(subtotal())}</span></div>${comboDiscountCents() ? `<div class="model-sum discount"><span>Desconto do combo</span><span>−${money(comboDiscountCents())}</span></div>` : ''}${state.couponData ? `<div class="model-sum discount"><span>Desconto do cupom</span><span>−${money(state.couponData.discountCents)}</span></div>` : ''}<div class="model-sum"><span>${state.delivery === 'pickup' ? 'Retirada' : 'Taxa de entrega'}</span><span>${deliveryLabel()}</span></div>${Number(state.spoons) > 0 ? `<div class="model-sum"><span>Colheres (${state.spoons})</span><span>${money(Number(state.spoons) * Number(state.store?.spoonPriceCents || 10))}</span></div>` : ''}<div class="model-sum total"><b>Total</b><b>${money(total())}</b></div></section>`;
+    }<details class="model-coupon-details" ${state.couponDraft || state.couponData ? 'open' : ''}><summary>Tem cupom de desconto?</summary><div class="model-coupon"><input id="model-coupon" value="${esc(state.couponDraft || state.coupon)}" placeholder="Código do cupom" aria-label="Código do cupom"><button type="button" data-model-coupon>${state.couponData ? 'Validado ✓' : 'Aplicar'}</button></div></details><div class="model-sum"><span>Subtotal</span><span>${money(subtotal())}</span></div>${comboDiscountCents() ? `<div class="model-sum discount"><span>Desconto do combo</span><span>−${money(comboDiscountCents())}</span></div>` : ''}${state.couponData ? `<div class="model-sum discount"><span>Desconto do cupom</span><span>−${money(state.couponData.discountCents)}</span></div>` : ''}<div class="model-sum"><span>${state.delivery === 'pickup' ? 'Retirada' : 'Taxa de entrega'}</span><span>${deliveryLabel()}</span></div>${cupSurcharge() ? `<div class="model-sum"><span>Acréscimo do bairro (${money(cupSurchargePerCup())} × ${cupCount()} ${cupCount() === 1 ? 'copo' : 'copos'})</span><span>${money(cupSurcharge())}</span></div>` : ''}${Number(state.spoons) > 0 ? `<div class="model-sum"><span>Colheres (${state.spoons})</span><span>${money(Number(state.spoons) * Number(state.store?.spoonPriceCents || 10))}</span></div>` : ''}<div class="model-sum total"><b>Total</b><b>${money(total())}</b></div></section>`;
   }
   function checkoutCards() {
     const storeClosed = state.store?.openNow === false;
@@ -902,7 +918,7 @@
     const delivery =
       order.fulfillment === 'pickup'
         ? 'Entrega: Retirada na loja'
-        : `Entrega (${order.neighborhood}): ${whatsappMoney(order.deliveryFeeCents)}`;
+        : `Entrega (${order.neighborhood}): ${Number(order.deliveryFeeCents) ? whatsappMoney(order.deliveryFeeCents) : 'Grátis'}`;
     const paymentMethod = order.paymentMethod || 'A combinar';
     const isPix = /pix/i.test(paymentMethod);
     const estimatedMin = Number(order.estimatedMinutesMin);
@@ -939,6 +955,9 @@
         ? `Desconto do cupom ${order.couponCode || ''}: -${whatsappMoney(order.discountCents)}`
         : null,
       delivery,
+      order.cupSurchargeCents
+        ? `Acréscimo do bairro (${whatsappMoney(order.cupSurchargePerCupCents || 200)} por copo): ${whatsappMoney(order.cupSurchargeCents)}`
+        : null,
       spoon,
       `TOTAL: ${whatsappMoney(order.totalCents)}`,
       estimatedTime,

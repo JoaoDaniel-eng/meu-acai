@@ -214,8 +214,15 @@ export async function backupRestore(req, res, next) {
       );
     for (const r of b.data.delivery_zones)
       await client.query(
-        'INSERT INTO delivery_zones(id,name,fee_cents,active,created_at) VALUES($1,$2,$3,$4,$5)',
-        [r.id, r.name, r.fee_cents, r.active, r.created_at]
+        'INSERT INTO delivery_zones(id,name,fee_cents,cup_surcharge_cents,active,created_at) VALUES($1,$2,$3,$4,$5,$6)',
+        [
+          r.id,
+          r.name,
+          r.fee_cents,
+          r.cup_surcharge_cents || 0,
+          r.active,
+          r.created_at
+        ]
       );
     for (const r of b.data.settings)
       await client.query(
@@ -245,7 +252,7 @@ export async function backupRestore(req, res, next) {
     }
     for (const r of b.data.orders)
       await client.query(
-        `INSERT INTO orders(customer_id,id,order_code,customer_name,customer_phone,address,neighborhood,notes,scheduled_for,fulfillment,items,subtotal_cents,delivery_fee_cents,total_cents,status,whatsapp_opened,created_at,updated_at,payment_method,change_for,coupon_code,discount_cents,combo_discount_cents,estimated_minutes_min,estimated_minutes_max,needs_spoon,spoon_quantity,spoon_cents,unit_stock) VALUES(${Array.from({ length: 29 }, (_, i) => '$' + (i + 1)).join(',')})`,
+        `INSERT INTO orders(customer_id,id,order_code,customer_name,customer_phone,address,neighborhood,notes,scheduled_for,fulfillment,items,subtotal_cents,delivery_fee_cents,cup_surcharge_cents,total_cents,status,whatsapp_opened,created_at,updated_at,payment_method,change_for,coupon_code,discount_cents,combo_discount_cents,estimated_minutes_min,estimated_minutes_max,needs_spoon,spoon_quantity,spoon_cents,unit_stock) VALUES(${Array.from({ length: 30 }, (_, i) => '$' + (i + 1)).join(',')})`,
         [
           r.customer_id && keepCustomerIds.has(Number(r.customer_id))
             ? r.customer_id
@@ -262,6 +269,7 @@ export async function backupRestore(req, res, next) {
           JSON.stringify(r.items),
           r.subtotal_cents,
           r.delivery_fee_cents,
+          r.cup_surcharge_cents || 0,
           r.total_cents,
           r.status,
           r.whatsapp_opened || false,

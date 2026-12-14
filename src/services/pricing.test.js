@@ -616,3 +616,36 @@ test('buildOrderItem: metade sorvete guarda o sabor e não muda o preço', () =>
   assert.equal(half.unitPriceCents, plain.unitPriceCents);
   assert.equal(half.lineTotalCents, 4000);
 });
+
+test('acréscimo por copo: bairro sem taxa soma R$ 2 por copo, combo conta cada copo', () => {
+  const um = priceOrder({
+    subtotalCents: 1900,
+    itemCount: 1,
+    cupCount: 1,
+    cupSurchargePerCupCents: 200,
+    deliveryFeeCents: 0,
+    combo: { minItems: 2, percent: 0 }
+  });
+  assert.equal(um.deliveryFeeCents, 0);
+  assert.equal(um.cupSurchargeCents, 200);
+  assert.equal(um.totalCents, 2100);
+  // Combo de 2 copos: itemCount avulso é 0, mas cupCount é 2.
+  const combo = priceOrder({
+    subtotalCents: 4000,
+    itemCount: 0,
+    cupCount: 2,
+    cupSurchargePerCupCents: 200,
+    deliveryFeeCents: 0,
+    combo: { minItems: 2, percent: 0 }
+  });
+  assert.equal(combo.cupSurchargeCents, 400);
+  assert.equal(combo.totalCents, 4400);
+  const semAcrescimo = priceOrder({
+    subtotalCents: 1900,
+    itemCount: 1,
+    deliveryFeeCents: 600,
+    combo: { minItems: 2, percent: 0 }
+  });
+  assert.equal(semAcrescimo.cupSurchargeCents, 0);
+  assert.equal(semAcrescimo.totalCents, 2500);
+});

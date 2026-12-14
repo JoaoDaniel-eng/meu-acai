@@ -4,7 +4,7 @@ async function loadZones() {
     ? zones
         .map(
           (z) =>
-            `<form class="zone-row" data-id="${z.id}"><label>Bairro<input name="name" value="${esc(z.name)}" required></label><label>Taxa (R$)<input name="fee" type="number" min="0" step="0.01" value="${moneyInput(z.fee)}" required></label><label class="mini-check"><input name="active" type="checkbox" ${z.active ? 'checked' : ''}> Ativo</label><button class="button button-small button-primary">Salvar</button><button type="button" class="button button-small button-danger" data-delete-zone="${z.id}">Excluir</button></form>`
+            `<form class="zone-row" data-id="${z.id}"><label>Bairro<input name="name" value="${esc(z.name)}" required></label><label>Taxa (R$)<input name="fee" type="number" min="0" step="0.01" value="${moneyInput(z.fee)}" required></label><label>Acréscimo por copo (R$)<input name="cupSurcharge" type="number" min="0" step="0.01" value="${moneyInput(z.cupSurcharge || 0)}"></label><label class="mini-check"><input name="active" type="checkbox" ${z.active ? 'checked' : ''}> Ativo</label><button class="button button-small button-primary">Salvar</button><button type="button" class="button button-small button-danger" data-delete-zone="${z.id}">Excluir</button></form>`
         )
         .join('')
     : '<p class="muted">Nenhum bairro cadastrado.</p>';
@@ -18,6 +18,9 @@ async function loadZones() {
           body: JSON.stringify({
             name: fd.get('name'),
             feeCents: Math.round(Number(fd.get('fee')) * 100),
+            cupSurchargeCents: Math.round(
+              Number(fd.get('cupSurcharge') || 0) * 100
+            ),
             active: fd.get('active') === 'on'
           })
         });
@@ -50,7 +53,8 @@ $('#zone-form').addEventListener('submit', async (e) => {
       method: 'POST',
       body: JSON.stringify({
         name: fd.get('name'),
-        feeCents: Math.round(Number(fd.get('fee')) * 100)
+        feeCents: Math.round(Number(fd.get('fee')) * 100),
+        cupSurchargeCents: Math.round(Number(fd.get('cupSurcharge') || 0) * 100)
       })
     });
     form.reset();

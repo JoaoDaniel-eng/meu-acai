@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS combos (
 );
 CREATE TABLE IF NOT EXISTS delivery_zones (
   id SERIAL PRIMARY KEY, name VARCHAR(120) NOT NULL UNIQUE, fee_cents INTEGER NOT NULL CHECK(fee_cents >= 0),
+  cup_surcharge_cents INTEGER NOT NULL DEFAULT 0 CHECK(cup_surcharge_cents >= 0),
   active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE TABLE IF NOT EXISTS settings (
@@ -218,6 +219,13 @@ export async function initializeDatabase() {
   // Momento da última troca de senha: tokens emitidos antes dela deixam de valer (ver services/sessionVersion.js).
   await db.query(
     'ALTER TABLE admins ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ'
+  );
+  // Bairros sem taxa podem cobrar um acréscimo por copo; o pedido guarda o total desse acréscimo.
+  await db.query(
+    'ALTER TABLE delivery_zones ADD COLUMN IF NOT EXISTS cup_surcharge_cents INTEGER NOT NULL DEFAULT 0 CHECK(cup_surcharge_cents >= 0)'
+  );
+  await db.query(
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS cup_surcharge_cents INTEGER NOT NULL DEFAULT 0 CHECK(cup_surcharge_cents >= 0)'
   );
   await db.query(
     'ALTER TABLE developers ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ'
@@ -740,6 +748,59 @@ export async function initializeDatabase() {
         'INSERT INTO delivery_zones(name,fee_cents) VALUES($1,$2) ON CONFLICT(name) DO NOTHING',
         [name, fee]
       );
+  // 2026-12-14: Santa Rita (antes do bar do Waguinho), Providência e Pessegueiros (antes da ponte)
+  // ficam sem taxa de entrega, com acréscimo de R$ 2,00 por copo. Os lados "depois" mantêm a taxa
+  // que já tinham. Roda uma única vez (marcador em settings): depois disso o painel manda.
+  const cupSurchargeZones = await db.query(
+    "INSERT INTO settings(key,value) VALUES('zone_cup_surcharge_v1','1') ON CONFLICT(key) DO NOTHING RETURNING key"
+  );
+  if (cupSurchargeZones.rowCount) {
+    const splitZone = async (baseName, beforeName, afterName, fallbackFee) => {
+      const base = (
+        await db.query(
+          'SELECT id,fee_cents,active FROM delivery_zones WHERE LOWER(TRIM(name))=LOWER(TRIM($1)) ORDER BY id LIMIT 1',
+          [baseName]
+        )
+      ).rows[0];
+      const afterFee = base ? base.fee_cents : fallbackFee;
+      const active = base ? base.active : true;
+      if (base)
+        await db.query(
+          'UPDATE delivery_zones SET name=$1,cup_surcharge_cents=0 WHERE id=$2',
+          [afterName, base.id]
+        );
+      else
+        await db.query(
+          'INSERT INTO delivery_zones(name,fee_cents,cup_surcharge_cents,active) VALUES($1,$2,0,$3) ON CONFLICT(name) DO NOTHING',
+          [afterName, afterFee, active]
+        );
+      await db.query(
+        'INSERT INTO delivery_zones(name,fee_cents,cup_surcharge_cents,active) VALUES($1,0,200,$2) ON CONFLICT(name) DO UPDATE SET fee_cents=0,cup_surcharge_cents=200,active=EXCLUDED.active',
+        [beforeName, active]
+      );
+    };
+    await splitZone(
+      'Santa Rita',
+      'Santa Rita (antes do bar do Waguinho)',
+      'Santa Rita (depois do bar do Waguinho)',
+      600
+    );
+    await splitZone(
+      'Pessegueiros',
+      'Pessegueiros (antes da ponte)',
+      'Pessegueiros (depois da ponte)',
+      500
+    );
+    const providencia = await db.query(
+      'UPDATE delivery_zones SET fee_cents=0,cup_surcharge_cents=200 WHERE LOWER(TRIM(name))=LOWER(TRIM($1))',
+      ['Providência']
+    );
+    if (!providencia.rowCount)
+      await db.query(
+        'INSERT INTO delivery_zones(name,fee_cents,cup_surcharge_cents) VALUES($1,0,200) ON CONFLICT(name) DO NOTHING',
+        ['Providência']
+      );
+  }
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
     await db.query(

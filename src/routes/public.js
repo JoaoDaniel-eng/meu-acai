@@ -112,7 +112,7 @@ router.get('/menu', async (_req, res, next) => {
         'SELECT id,name,category,price_cents AS price FROM options WHERE active=true ORDER BY sort_order,id'
       ),
       db.query(
-        'SELECT id,name,fee_cents AS fee FROM delivery_zones WHERE active=true ORDER BY name'
+        'SELECT id,name,fee_cents AS fee,cup_surcharge_cents AS "cupSurcharge" FROM delivery_zones WHERE active=true ORDER BY name'
       ),
       // Receitas por tamanho x saldo: tamanho cujo ingrediente não cobre nem um copo aparece como esgotado.
       db.query(
@@ -170,7 +170,9 @@ router.get('/menu', async (_req, res, next) => {
 router.get('/coupons/validate', async (req, res, next) => {
   try {
     if (req.query.hasCombo === 'true')
-      return res.status(400).json({ error: 'Cupons não podem ser combinados com combos.' });
+      return res
+        .status(400)
+        .json({ error: 'Cupons não podem ser combinados com combos.' });
     const code = String(req.query.code || '')
         .trim()
         .toUpperCase(),

@@ -199,6 +199,8 @@ export function priceOrder({
   subtotalCents,
   comboEligibleSubtotalCents = subtotalCents,
   itemCount,
+  cupCount = itemCount,
+  cupSurchargePerCupCents = 0,
   deliveryFeeCents = 0,
   combo = {},
   coupon = null,
@@ -239,6 +241,11 @@ export function priceOrder({
     toCents(freeMin) > 0 &&
     productsPaid >= toCents(freeMin);
   const fee = freeDelivery ? 0 : feeBeforeFree;
+  // Bairros sem taxa podem cobrar um acréscimo por copo (ex.: R$ 2,00).
+  // Combo conta um acréscimo por copo do combo; cupom/combo não descontam esse valor.
+  const cups = Math.max(0, Math.trunc(Number(cupCount) || 0));
+  const cupSurchargeCents =
+    cups * Math.max(0, Math.trunc(Number(cupSurchargePerCupCents) || 0));
   return {
     subtotalCents: subtotal,
     itemCount: Number(itemCount) || 0,
@@ -248,7 +255,10 @@ export function priceOrder({
     couponRejected,
     deliveryFeeCents: fee,
     freeDelivery,
+    cupCount: cups,
+    cupSurchargeCents,
     spoonCents,
-    totalCents: base - couponDiscountCents + fee + spoonCents
+    totalCents:
+      base - couponDiscountCents + fee + cupSurchargeCents + spoonCents
   };
 }

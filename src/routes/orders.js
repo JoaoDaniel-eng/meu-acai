@@ -206,12 +206,16 @@ async function createOrder(req, res, next, { quick = false } = {}) {
           error: 'O telefone do pedido precisa ser o mesmo da sua conta.'
         });
     }
-    let zone = { name: quick ? QUICK_ZONE : PICKUP_ZONE, fee_cents: 0 };
+    let zone = {
+      name: quick ? QUICK_ZONE : PICKUP_ZONE,
+      fee_cents: 0,
+      cup_surcharge_cents: 0
+    };
     if (!isPickup && !quick) {
       if (!Number.isInteger(Number(zoneId)) || Number(zoneId) < 1)
         return res.status(400).json({ error: 'Selecione um bairro válido.' });
       const zoneResult = await db.query(
-        'SELECT id,name,fee_cents FROM delivery_zones WHERE id=$1 AND active=true',
+        'SELECT id,name,fee_cents,cup_surcharge_cents FROM delivery_zones WHERE id=$1 AND active=true',
         [Number(zoneId)]
       );
       if (!zoneResult.rowCount)
@@ -479,6 +483,11 @@ async function createOrder(req, res, next, { quick = false } = {}) {
         .filter((item) => item.type !== 'combo')
         .reduce((sum, item) => sum + item.lineTotalCents, 0),
       itemCount,
+      cupCount: flattenComboSlots(normalized).reduce(
+        (sum, item) => sum + Number(item.quantity || 0),
+        0
+      ),
+      cupSurchargePerCupCents: zone.cup_surcharge_cents,
       deliveryFeeCents: zone.fee_cents,
       combo: comboRules(settings),
       coupon: couponRow,
@@ -491,6 +500,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       comboDiscountCents: comboDiscount,
       couponDiscountCents: discount,
       deliveryFeeCents: fee,
+      cupSurchargeCents,
       spoonCents,
       totalCents: total
     } = pricing;
@@ -536,8 +546,8 @@ async function createOrder(req, res, next, { quick = false } = {}) {
           .json({ error: shortageMessage(unitSync.shortage) });
       }
       result = await client.query(
-        `INSERT INTO orders(customer_id,order_code,customer_name,customer_phone,address,neighborhood,notes,scheduled_for,fulfillment,payment_method,change_for,coupon_code,discount_cents,combo_discount_cents,estimated_minutes_min,estimated_minutes_max,items,subtotal_cents,delivery_fee_cents,total_cents,needs_spoon,spoon_quantity,spoon_cents,unit_stock)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24::jsonb) RETURNING id,order_code,created_at`,
+        `INSERT INTO orders(customer_id,order_code,customer_name,customer_phone,address,neighborhood,notes,scheduled_for,fulfillment,payment_method,change_for,coupon_code,discount_cents,combo_discount_cents,estimated_minutes_min,estimated_minutes_max,items,subtotal_cents,delivery_fee_cents,cup_surcharge_cents,total_cents,needs_spoon,spoon_quantity,spoon_cents,unit_stock)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25::jsonb) RETURNING id,order_code,created_at`,
         [
           accountId,
           orderCode,
@@ -560,6 +570,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
           JSON.stringify(normalized),
           subtotal,
           fee,
+          cupSurchargeCents,
           total,
           spoons > 0,
           spoons,
@@ -627,6 +638,8 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       estimatedMinutesMin: estimatedMin,
       estimatedMinutesMax: estimatedMax,
       deliveryFeeCents: fee,
+      cupSurchargeCents,
+      cupSurchargePerCupCents: Number(zone.cup_surcharge_cents || 0),
       needsSpoon: spoons > 0,
       spoonQuantity: spoons,
       spoonCents,
@@ -679,7 +692,7 @@ router.get('/orders/track', async (req, res, next) => {
       });
     }
     const r = await getPool().query(
-      "SELECT order_code,fulfillment,customer_name,customer_phone,address,neighborhood,notes,scheduled_for,payment_method,change_for,coupon_code,discount_cents,combo_discount_cents,estimated_minutes_min,estimated_minutes_max,items,subtotal_cents,delivery_fee_cents,needs_spoon,spoon_quantity,spoon_cents,total_cents,status,created_at,updated_at FROM orders WHERE order_code=$1 AND regexp_replace(customer_phone,'[^0-9]','','g')=$2",
+      "SELECT order_code,fulfillment,customer_name,customer_phone,address,neighborhood,notes,scheduled_for,payment_method,change_for,coupon_code,discount_cents,combo_discount_cents,estimated_minutes_min,estimated_minutes_max,items,subtotal_cents,delivery_fee_cents,cup_surcharge_cents,needs_spoon,spoon_quantity,spoon_cents,total_cents,status,created_at,updated_at FROM orders WHERE order_code=$1 AND regexp_replace(customer_phone,'[^0-9]','','g')=$2",
       [code, phone]
     );
     if (!r.rowCount) {
@@ -718,6 +731,7 @@ router.get('/orders/track', async (req, res, next) => {
       earnedPoints: earned.rows[0]?.points || 0,
       couponCode: o.coupon_code,
       deliveryFeeCents: o.delivery_fee_cents,
+      cupSurchargeCents: o.cup_surcharge_cents || 0,
       needsSpoon: Boolean(o.needs_spoon),
       spoonQuantity: o.spoon_quantity || 0,
       spoonCents: o.spoon_cents || 0,
@@ -921,7 +935,7 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
     const zoneId = isPickupEdit ? 0 : Number(req.body.zoneId || 0);
     const zone = zoneId
       ? await db.query(
-          'SELECT name,fee_cents FROM delivery_zones WHERE id=$1 AND active=true',
+          'SELECT name,fee_cents,cup_surcharge_cents FROM delivery_zones WHERE id=$1 AND active=true',
           [zoneId]
         )
       : null;
@@ -930,17 +944,40 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
         .status(400)
         .json({ error: 'Bairro não disponível. Escolha outro.' });
     const neighborhood = zone?.rows[0]?.name || o.neighborhood,
-      zoneFee = await (async () => {
-        if (isPickupEdit) return 0;
-        if (zone?.rows[0]) return zone.rows[0].fee_cents;
+      zonePricing = await (async () => {
+        if (isPickupEdit) return { fee: 0, cupSurcharge: 0 };
+        if (zone?.rows[0])
+          return {
+            fee: zone.rows[0].fee_cents,
+            cupSurcharge: zone.rows[0].cup_surcharge_cents || 0
+          };
         // Bairro mantido: usa a taxa atual do bairro (o frete gravado pode ser 0 só por ter sido frete grátis).
         const current = await db.query(
-          'SELECT fee_cents FROM delivery_zones WHERE name=$1 ORDER BY active DESC, id LIMIT 1',
+          'SELECT fee_cents,cup_surcharge_cents FROM delivery_zones WHERE name=$1 ORDER BY active DESC, id LIMIT 1',
           [o.neighborhood]
         );
         return current.rowCount
-          ? current.rows[0].fee_cents
-          : o.delivery_fee_cents;
+          ? {
+              fee: current.rows[0].fee_cents,
+              cupSurcharge: current.rows[0].cup_surcharge_cents || 0
+            }
+          : {
+              fee: o.delivery_fee_cents,
+              // Sem o bairro na tabela, mantém o acréscimo por copo que o pedido já tinha.
+              cupSurcharge:
+                Number(o.cup_surcharge_cents || 0) > 0
+                  ? Math.round(
+                      Number(o.cup_surcharge_cents) /
+                        Math.max(
+                          1,
+                          flattenComboSlots(o.items || []).reduce(
+                            (sum, item) => sum + Number(item.quantity || 0),
+                            0
+                          )
+                        )
+                    )
+                  : 0
+            };
       })();
     const scheduled =
       req.body.scheduledFor === undefined
@@ -988,7 +1025,12 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
         .filter((item) => item?.type !== 'combo')
         .reduce((sum, item) => sum + Number(item.lineTotalCents || 0), 0),
       itemCount: editedCount,
-      deliveryFeeCents: zoneFee,
+      cupCount: flattenComboSlots(normalized).reduce(
+        (sum, item) => sum + Number(item.quantity || 0),
+        0
+      ),
+      cupSurchargePerCupCents: zonePricing.cupSurcharge,
+      deliveryFeeCents: zonePricing.fee,
       combo: comboRules(editSettings),
       coupon: couponRow,
       spoons,
@@ -1012,7 +1054,7 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
         .status(409)
         .json({ error: shortageMessage(unitSync.shortage) });
     const updated = await db.query(
-      `UPDATE orders SET customer_name=$1,address=$2,neighborhood=$3,notes=$4,scheduled_for=$5,items=$6,subtotal_cents=$7,delivery_fee_cents=$8,discount_cents=$9,coupon_code=$10,combo_discount_cents=$11,total_cents=$12,needs_spoon=$13,spoon_quantity=$14,spoon_cents=$15,unit_stock=$17::jsonb,updated_at=NOW() WHERE id=$16 RETURNING order_code,status`,
+      `UPDATE orders SET customer_name=$1,address=$2,neighborhood=$3,notes=$4,scheduled_for=$5,items=$6,subtotal_cents=$7,delivery_fee_cents=$8,discount_cents=$9,coupon_code=$10,combo_discount_cents=$11,total_cents=$12,needs_spoon=$13,spoon_quantity=$14,spoon_cents=$15,cup_surcharge_cents=$17,unit_stock=$18::jsonb,updated_at=NOW() WHERE id=$16 RETURNING order_code,status`,
       [
         name,
         address,
@@ -1030,6 +1072,7 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
         spoons,
         pricing.spoonCents,
         o.id,
+        pricing.cupSurchargeCents,
         JSON.stringify(reservedToObject(unitSync.reserved))
       ]
     );
@@ -1066,6 +1109,8 @@ router.patch('/orders/:code/customer', async (req, res, next) => {
       estimatedMinutesMin: o.estimated_minutes_min || 35,
       estimatedMinutesMax: o.estimated_minutes_max || 55,
       deliveryFeeCents: fee,
+      cupSurchargeCents: pricing.cupSurchargeCents,
+      cupSurchargePerCupCents: zonePricing.cupSurcharge,
       needsSpoon: spoons > 0,
       spoonQuantity: spoons,
       spoonCents: pricing.spoonCents,
