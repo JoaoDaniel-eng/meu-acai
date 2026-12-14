@@ -17,7 +17,9 @@ export function getPool() {
       ssl,
       max: 10,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000
+      // 20 s para a primeira conexão aguentar o banco (Neon) acordando da
+      // suspensão por ociosidade, em vez de falhar aos 10 s.
+      connectionTimeoutMillis: 20000
     });
     // Provedores como o Neon derrubam conexões ociosas. Sem este listener, o Node trata o evento como
     // exceção não tratada e derruba o servidor inteiro. O pool descarta a conexão ruim e abre outra sozinho.

@@ -207,16 +207,17 @@ export function createApp() {
   app.get('/api/health', (_req, res) =>
     res.json({ status: 'ok', app: 'Açaí da Roça' })
   );
-  // Checa o banco com um SELECT 1 e limite de 5 s. Fica separado do /api/health de propósito: o Neon suspende o banco
+  // Checa o banco com um SELECT 1 e limite de 20 s. Fica separado do /api/health de propósito: o Neon suspende o banco
   // quando ocioso e a primeira consulta pode demorar; se o Render usasse esta rota como health check, poderia
-  // reiniciar o serviço à toa. Use em monitor externo (ex.: UptimeRobot).
+  // reiniciar o serviço à toa. Use em monitor externo (ex.: UptimeRobot). O limite é folgado de propósito:
+  // com 5 s, o banco apenas acordando já gerava 503 e alerta falso de "DOWN" no monitor.
   app.get('/api/health/db', async (_req, res) => {
     let timer;
     try {
       await Promise.race([
         getPool().query('SELECT 1'),
         new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error('timeout')), 5000);
+          timer = setTimeout(() => reject(new Error('timeout')), 20000);
         })
       ]);
       res.json({ status: 'ok', database: 'ok' });
