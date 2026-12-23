@@ -155,27 +155,25 @@ const products = [
     name: 'Açaí tradicional',
     description: 'Monte do seu jeito com acompanhamentos e caldas.',
     sizes: [
-      ['300 ml', 1200],
-      ['400 ml', 1600],
-      ['500 ml', 1900],
-      ['700 ml', 2300],
-      ['Pote de 1 litro', 3800],
-      ['1 copo especial', 3500]
+      ['300 ml', 1300],
+      ['400 ml', 1700],
+      ['500 ml', 2000],
+      ['700 ml', 2500],
+      ['Pote de 1 litro', 4000]
     ]
   }
 ];
 const options = [
   ...[
     'Paçoca',
-    'Granola',
     'Amendoim',
-    'Granulado',
-    'Flocos de arroz',
-    'Chocobool',
-    'Sucrilhos',
     'Leite em pó',
-    'Aveia',
-    'Jujuba'
+    'Chocoboll',
+    'Sucrilhos',
+    'Cocada branca',
+    'Granola',
+    'Granulado de chocolate',
+    'Flocos de arroz'
   ].map((name, i) => ({ name, category: 'topping', price: 0, sort: i })),
   ...[
     'Morango',
@@ -188,11 +186,17 @@ const options = [
   ...[
     ['Nutella', 600],
     ['Creme de paçoca', 600],
+    ['Creme de Ninho', 600],
+    ['Creme de Ferrero Rocher', 600],
+    ['Creme de Kinder Bueno', 600],
+    ['Creme Sensação de morango', 600],
+    ['Creme de Ovomaltine', 600],
+    ['Creme de beijinho', 500],
     ['Creme de avelã', 500],
-    ['Creme de beijinho', 600],
-    ['Ovomaltine', 500],
-    ['Doce de leite', 400],
-    ['Gotas de chocolate', 300]
+    ['Marshmallow', 300],
+    ['Morango (fruta)', 400],
+    ['Banana (fruta)', 200],
+    ['Manga (fruta)', 400]
   ].map(([name, price], i) => ({ name, category: 'extra', price, sort: i })),
   ...[
     ['Mousse de maracujá', 500],
@@ -456,13 +460,15 @@ export async function initializeDatabase() {
   }
   // Sabores trufados são produtos independentes: o tamanho já determina o preço e não aceita adicionais.
   const truffledFlavors = [
-    'Morango com Chocolate',
-    'Ninho com Chocolate',
-    'Ninho com Morango',
-    'Ninho com Maracujá',
-    'Ninho com Paçoca'
+    ['Trufado de Bueno', 'Kinder Bueno, Nutella e biscoito Kinder.'],
+    [
+      'Trufado Traquinas Sensação',
+      'Sensação: creme de morango, Nutella ou creme de Ovomaltine e biscoito Traquinas.'
+    ],
+    ['Trufado Ferrero', 'Creme de Ferrero e bombom Ferrero Rocher.'],
+    ['Trufado Maltine', 'Creme de Ovomaltine e KitKat.']
   ];
-  for (const [index, flavor] of truffledFlavors.entries()) {
+  for (const [index, [flavor, flavorDescription]] of truffledFlavors.entries()) {
     let productId = (
       await db.query(
         'SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1))',
@@ -473,7 +479,7 @@ export async function initializeDatabase() {
       productId = (
         await db.query(
           "INSERT INTO products(name,description,product_type,sort_order) VALUES($1,$2,'truffled',$3) RETURNING id",
-          [flavor, 'Receita predefinida de açaí trufado.', 100 + index]
+          [flavor, flavorDescription, 100 + index]
         )
       ).rows[0].id;
     else
@@ -481,13 +487,15 @@ export async function initializeDatabase() {
         "UPDATE products SET product_type='truffled' WHERE id=$1",
         [productId]
       );
-    for (const [sizeName, price] of [
-      ['400 ml', 2000],
-      ['500 ml', 2500]
-    ])
+    for (const [sizeIndex, [sizeName, price]] of [
+      ['300 ml', 2500],
+      ['500 ml', 3500],
+      ['700 ml', 4500],
+      ['1 litro', 5700]
+    ].entries())
       await db.query(
         'INSERT INTO product_sizes(product_id,name,price_cents,sort_order) VALUES($1,$2,$3,$4) ON CONFLICT(product_id,name) DO NOTHING',
-        [productId, sizeName, price, sizeName === '400 ml' ? 0 : 1]
+        [productId, sizeName, price, sizeIndex]
       );
   }
   // Sorvetes: sabores são produtos próprios (como os trufados), com os mesmos tamanhos e preços do açaí tradicional.
@@ -870,6 +878,163 @@ export async function initializeDatabase() {
         'INSERT INTO delivery_zones(name,fee_cents,cup_surcharge_cents,active) VALUES($1,1000,0,$2) ON CONFLICT(name) DO UPDATE SET fee_cents=1000,cup_surcharge_cents=0,active=EXCLUDED.active',
         ['Providência (depois da ponte)', active]
       );
+  }
+
+  // 2026-12-23: cardápio novo enviado pela loja. Copos normais (açaí e sorvetes, mesmo preço):
+  // 300 ml R$ 13, 400 ml R$ 17, 500 ml R$ 20, 700 ml R$ 25, 1 litro R$ 40 (copo especial sai).
+  // Trufados novos (Bueno, Traquinas Sensação, Ferrero e Maltine): 300 ml R$ 25, 500 ml R$ 35,
+  // 700 ml R$ 45, 1 litro R$ 57; os sabores trufados antigos são desativados.
+  // Complementos grátis do cardápio novo (entra cocada branca; saem aveia e jujuba) e cremes
+  // adicionais a R$ 6 (Ninho, Ferrero Rocher, Kinder Bueno, Sensação de morango e Ovomaltine).
+  // Roda uma única vez, em transação: depois disso o painel manda.
+  const menuUpdate = await db.connect();
+  try {
+    await menuUpdate.query('BEGIN');
+    await menuUpdate.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      'menu_2026_12_23_v1'
+    ]);
+    const menuAlreadyApplied = await menuUpdate.query(
+      'SELECT 1 FROM settings WHERE key=$1',
+      ['menu_2026_12_23_v1']
+    );
+    if (!menuAlreadyApplied.rowCount) {
+      const normalSizes = [
+        ['300 ml', 1300],
+        ['400 ml', 1700],
+        ['500 ml', 2000],
+        ['700 ml', 2500],
+        ['Pote de 1 litro', 4000]
+      ];
+      const normalProducts = (
+        await menuUpdate.query(
+          "SELECT id FROM products WHERE product_type IN ('traditional','ice_cream') AND active=TRUE"
+        )
+      ).rows;
+      for (const { id: productId } of normalProducts) {
+        for (const [sizeIndex, [sizeName, price]] of normalSizes.entries())
+          await menuUpdate.query(
+            `INSERT INTO product_sizes(product_id,name,price_cents,active,sort_order)
+             VALUES($1,$2,$3,TRUE,$4)
+             ON CONFLICT(product_id,name) DO UPDATE SET price_cents=EXCLUDED.price_cents,active=TRUE,sort_order=EXCLUDED.sort_order`,
+            [productId, sizeName, price, sizeIndex]
+          );
+        await menuUpdate.query(
+          'UPDATE product_sizes SET active=FALSE WHERE product_id=$1 AND name <> ALL($2::text[])',
+          [productId, normalSizes.map(([sizeName]) => sizeName)]
+        );
+      }
+      const newTruffled = [
+        ['Trufado de Bueno', 'Kinder Bueno, Nutella e biscoito Kinder.'],
+        [
+          'Trufado Traquinas Sensação',
+          'Sensação: creme de morango, Nutella ou creme de Ovomaltine e biscoito Traquinas.'
+        ],
+        ['Trufado Ferrero', 'Creme de Ferrero e bombom Ferrero Rocher.'],
+        ['Trufado Maltine', 'Creme de Ovomaltine e KitKat.']
+      ];
+      const truffledSizes = [
+        ['300 ml', 2500],
+        ['500 ml', 3500],
+        ['700 ml', 4500],
+        ['1 litro', 5700]
+      ];
+      await menuUpdate.query(
+        `UPDATE products SET active=FALSE
+         WHERE product_type='truffled' AND LOWER(TRIM(name)) <> ALL($1::text[])`,
+        [newTruffled.map(([name]) => name.toLowerCase())]
+      );
+      for (const [index, [name, description]] of newTruffled.entries()) {
+        let productId = (
+          await menuUpdate.query(
+            'SELECT id FROM products WHERE LOWER(TRIM(name))=LOWER(TRIM($1)) ORDER BY id LIMIT 1',
+            [name]
+          )
+        ).rows[0]?.id;
+        if (!productId)
+          productId = (
+            await menuUpdate.query(
+              "INSERT INTO products(name,description,product_type,active,sort_order) VALUES($1,$2,'truffled',TRUE,$3) RETURNING id",
+              [name, description, 100 + index]
+            )
+          ).rows[0].id;
+        else
+          await menuUpdate.query(
+            "UPDATE products SET description=$1,product_type='truffled',active=TRUE,sort_order=$2 WHERE id=$3",
+            [description, 100 + index, productId]
+          );
+        for (const [sizeIndex, [sizeName, price]] of truffledSizes.entries())
+          await menuUpdate.query(
+            `INSERT INTO product_sizes(product_id,name,price_cents,active,sort_order)
+             VALUES($1,$2,$3,TRUE,$4)
+             ON CONFLICT(product_id,name) DO UPDATE SET price_cents=EXCLUDED.price_cents,active=TRUE,sort_order=EXCLUDED.sort_order`,
+            [productId, sizeName, price, sizeIndex]
+          );
+        await menuUpdate.query(
+          'UPDATE product_sizes SET active=FALSE WHERE product_id=$1 AND name <> ALL($2::text[])',
+          [productId, truffledSizes.map(([sizeName]) => sizeName)]
+        );
+      }
+      const freeToppings = [
+        'Paçoca',
+        'Amendoim',
+        'Leite em pó',
+        'Chocoboll',
+        'Sucrilhos',
+        'Cocada branca',
+        'Granola',
+        'Granulado de chocolate',
+        'Flocos de arroz'
+      ];
+      for (const [index, name] of freeToppings.entries())
+        await menuUpdate.query(
+          `INSERT INTO options(name,category,price_cents,active,sort_order)
+           VALUES($1,'topping',0,TRUE,$2)
+           ON CONFLICT(name,category) DO UPDATE SET price_cents=0,active=TRUE,sort_order=EXCLUDED.sort_order`,
+          [name, index]
+        );
+      await menuUpdate.query(
+        `UPDATE options SET active=FALSE
+         WHERE category='topping' AND LOWER(TRIM(name)) <> ALL($1::text[])`,
+        [freeToppings.map((name) => name.toLowerCase())]
+      );
+      const paidExtras = [
+        ['Nutella', 600],
+        ['Creme de paçoca', 600],
+        ['Creme de Ninho', 600],
+        ['Creme de Ferrero Rocher', 600],
+        ['Creme de Kinder Bueno', 600],
+        ['Creme Sensação de morango', 600],
+        ['Creme de Ovomaltine', 600],
+        ['Creme de beijinho', 500],
+        ['Creme de avelã', 500],
+        ['Marshmallow', 300],
+        ['Morango (fruta)', 400],
+        ['Banana (fruta)', 200],
+        ['Manga (fruta)', 400]
+      ];
+      for (const [index, [name, price]] of paidExtras.entries())
+        await menuUpdate.query(
+          `INSERT INTO options(name,category,price_cents,active,sort_order)
+           VALUES($1,'extra',$2,TRUE,$3)
+           ON CONFLICT(name,category) DO UPDATE SET price_cents=EXCLUDED.price_cents,active=TRUE,sort_order=EXCLUDED.sort_order`,
+          [name, price, index]
+        );
+      await menuUpdate.query(
+        `UPDATE options SET active=FALSE
+         WHERE category='extra' AND LOWER(TRIM(name)) <> ALL($1::text[])`,
+        [paidExtras.map(([name]) => name.toLowerCase())]
+      );
+      await menuUpdate.query(
+        "INSERT INTO settings(key,value) VALUES($1,'1') ON CONFLICT(key) DO NOTHING",
+        ['menu_2026_12_23_v1']
+      );
+    }
+    await menuUpdate.query('COMMIT');
+  } catch (error) {
+    await menuUpdate.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    menuUpdate.release();
   }
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
