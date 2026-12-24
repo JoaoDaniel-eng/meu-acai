@@ -310,46 +310,66 @@ router.get('/stats', async (_req, res, next) => {
     next(e);
   }
 });
+// Filtro de período dos relatórios: ?month=AAAA-MM filtra o mês inteiro (Brasília);
+// sem mês, vale ?days= (últimos N dias). Retorna a condição SQL e o parâmetro dela.
+function reportRange(req) {
+  const month = String(req.query.month || '');
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+    return {
+      month,
+      days: null,
+      condition: `created_at >= (to_date($1,'YYYY-MM')::timestamp AT TIME ZONE 'America/Sao_Paulo') AND created_at < ((to_date($1,'YYYY-MM') + INTERVAL '1 month')::timestamp AT TIME ZONE 'America/Sao_Paulo')`,
+      param: month
+    };
+  const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
+  return {
+    month: null,
+    days,
+    condition: `created_at>=NOW()-($1::int * INTERVAL '1 day')`,
+    param: days
+  };
+}
 router.get('/reports', async (req, res, next) => {
   try {
-    const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
+    const { month, days, condition, param } = reportRange(req);
     const db = getPool();
     const [summary, daily, monthly, top, hours, weekdays, topOptions] =
       await Promise.all([
         db.query(
-          `SELECT COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue,COALESCE(AVG(total_cents),0)::int AS average_ticket FROM orders WHERE status<>'cancelled' AND created_at>=NOW()-($1::int * INTERVAL '1 day')`,
-          [days]
+          `SELECT COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue,COALESCE(AVG(total_cents),0)::int AS average_ticket FROM orders WHERE status<>'cancelled' AND ${condition}`,
+          [param]
         ),
         // Agrupa primeiro pela data (dia em Brasília) e só depois formata o texto "DD/MM" na consulta de fora.
         // Formatar `created_at` direto no SELECT, agrupando por outra expressão, faz o PostgreSQL recusar a consulta
         // ("column orders.created_at must appear in the GROUP BY clause").
         db.query(
-          `SELECT TO_CHAR(d.day,'DD/MM') AS day,d.orders,d.revenue FROM (SELECT (created_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND created_at>=NOW()-($1::int * INTERVAL '1 day') GROUP BY 1) d ORDER BY d.day`,
-          [days]
+          `SELECT TO_CHAR(d.day,'DD/MM') AS day,d.orders,d.revenue FROM (SELECT (created_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND ${condition} GROUP BY 1) d ORDER BY d.day`,
+          [param]
         ),
         // Faturamento dividido por mês (últimos 12 meses, mês em Brasília), independente do período selecionado.
         db.query(
           `SELECT TO_CHAR(m.month,'YYYY-MM') AS month,m.orders,m.revenue,m.average_ticket FROM (SELECT date_trunc('month',created_at AT TIME ZONE 'America/Sao_Paulo') AS month,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue,COALESCE(AVG(total_cents),0)::int AS average_ticket FROM orders WHERE status<>'cancelled' AND created_at >= (date_trunc('month',NOW() AT TIME ZONE 'America/Sao_Paulo') - INTERVAL '11 months') AT TIME ZONE 'America/Sao_Paulo' GROUP BY 1) m ORDER BY m.month DESC`
         ),
         db.query(
-          `SELECT item->>'size' AS item,COALESCE(SUM((item->>'quantity')::int),0)::int AS quantity FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) item WHERE o.status<>'cancelled' AND o.created_at>=NOW()-($1::int * INTERVAL '1 day') GROUP BY item->>'size' ORDER BY quantity DESC LIMIT 8`,
-          [days]
+          `SELECT item->>'size' AS item,COALESCE(SUM((item->>'quantity')::int),0)::int AS quantity FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) item WHERE o.status<>'cancelled' AND o.${condition} GROUP BY item->>'size' ORDER BY quantity DESC LIMIT 8`,
+          [param]
         ),
         db.query(
-          `SELECT EXTRACT(HOUR FROM created_at AT TIME ZONE 'America/Sao_Paulo')::int AS hour,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND created_at>=NOW()-($1::int * INTERVAL '1 day') GROUP BY 1 ORDER BY 1`,
-          [days]
+          `SELECT EXTRACT(HOUR FROM created_at AT TIME ZONE 'America/Sao_Paulo')::int AS hour,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND ${condition} GROUP BY 1 ORDER BY 1`,
+          [param]
         ),
         db.query(
-          `SELECT EXTRACT(DOW FROM created_at AT TIME ZONE 'America/Sao_Paulo')::int AS dow,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND created_at>=NOW()-($1::int * INTERVAL '1 day') GROUP BY 1 ORDER BY 1`,
-          [days]
+          `SELECT EXTRACT(DOW FROM created_at AT TIME ZONE 'America/Sao_Paulo')::int AS dow,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND ${condition} GROUP BY 1 ORDER BY 1`,
+          [param]
         ),
         db.query(
-          `SELECT opt->>'name' AS name,opt->>'category' AS category,COALESCE(SUM((item->>'quantity')::int),0)::int AS quantity FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) item CROSS JOIN LATERAL jsonb_array_elements(COALESCE(item->'options','[]'::jsonb)) opt WHERE o.status<>'cancelled' AND o.created_at>=NOW()-($1::int * INTERVAL '1 day') GROUP BY opt->>'name',opt->>'category' ORDER BY quantity DESC LIMIT 10`,
-          [days]
+          `SELECT opt->>'name' AS name,opt->>'category' AS category,COALESCE(SUM((item->>'quantity')::int),0)::int AS quantity FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) item CROSS JOIN LATERAL jsonb_array_elements(COALESCE(item->'options','[]'::jsonb)) opt WHERE o.status<>'cancelled' AND o.${condition} GROUP BY opt->>'name',opt->>'category' ORDER BY quantity DESC LIMIT 10`,
+          [param]
         )
       ]);
     res.json({
       days,
+      month,
       summary: summary.rows[0],
       daily: daily.rows,
       monthly: monthly.rows,
@@ -357,6 +377,47 @@ router.get('/reports', async (req, res, next) => {
       hours: hours.rows,
       weekdays: weekdays.rows,
       topOptions: topOptions.rows
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Aba "Mais vendidos": ranking de produtos (produto + tamanho) e de opções
+// (complementos, caldas, adicionais), com o mesmo filtro de mês/período dos relatórios.
+router.get('/reports/best-sellers', async (req, res, next) => {
+  try {
+    const all = String(req.query.month || '') === 'all';
+    const { month, days, condition, param } = all
+      ? {
+          month: 'all',
+          days: null,
+          condition: `created_at >= (date_trunc('month',NOW() AT TIME ZONE 'America/Sao_Paulo') - INTERVAL '11 months') AT TIME ZONE 'America/Sao_Paulo'`,
+          param: null
+        }
+      : reportRange(req);
+    const db = getPool();
+    const where = `o.status<>'cancelled' AND o.${condition}`;
+    const params = param === null ? [] : [param];
+    const [items, options, monthly] = await Promise.all([
+      db.query(
+        `SELECT COALESCE(item->>'product','Item') AS product,COALESCE(item->>'size','') AS size,COALESCE(SUM((item->>'quantity')::int),0)::int AS quantity,COALESCE(SUM(COALESCE((item->>'lineTotalCents')::int,0)),0)::int AS revenue FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) item WHERE ${where} GROUP BY 1,2 ORDER BY quantity DESC,revenue DESC LIMIT 20`,
+        params
+      ),
+      db.query(
+        `SELECT opt->>'name' AS name,opt->>'category' AS category,COALESCE(SUM((item->>'quantity')::int),0)::int AS quantity,COALESCE(SUM(COALESCE((opt->>'priceCents')::int,0) * (item->>'quantity')::int),0)::int AS revenue FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) item CROSS JOIN LATERAL jsonb_array_elements(COALESCE(item->'options','[]'::jsonb)) opt WHERE ${where} GROUP BY 1,2 ORDER BY quantity DESC,revenue DESC LIMIT 30`,
+        params
+      ),
+      db.query(
+        `SELECT TO_CHAR(m.month,'YYYY-MM') AS month FROM (SELECT date_trunc('month',created_at AT TIME ZONE 'America/Sao_Paulo') AS month FROM orders WHERE status<>'cancelled' AND created_at >= (date_trunc('month',NOW() AT TIME ZONE 'America/Sao_Paulo') - INTERVAL '11 months') AT TIME ZONE 'America/Sao_Paulo' GROUP BY 1) m ORDER BY m.month DESC`
+      )
+    ]);
+    res.json({
+      month,
+      days,
+      items: items.rows,
+      options: options.rows,
+      months: monthly.rows.map((r) => r.month)
     });
   } catch (e) {
     next(e);

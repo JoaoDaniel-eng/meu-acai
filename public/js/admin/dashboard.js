@@ -83,6 +83,7 @@ async function loadTab(tab) {
     if (tab === 'marketing') await loadMarketing();
     if (tab === 'settings') await loadSettings();
     if (tab === 'reports') await loadReports();
+    if (tab === 'bestsellers') await loadBestSellers();
     if (tab === 'coupons') {
       await loadCoupons();
       await loadWelcomeCoupons();

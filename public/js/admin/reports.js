@@ -1,9 +1,16 @@
 async function loadReports() {
   const days = $('#report-days').value,
+    month = $('#report-month') ? $('#report-month').value : '',
     [d, periods] = await Promise.all([
-      api('/reports?days=' + days),
+      api(month ? '/reports?month=' + month : '/reports?days=' + days),
       api('/reports/periods')
     ]);
+  fillMonthSelect(
+    $('#report-month'),
+    (d.monthly || []).map((m) => m.month),
+    month,
+    '<option value="">Todos os meses (período ao lado)</option>'
+  );
   const s = d.summary;
   const max = Math.max(1, ...d.daily.map((x) => Number(x.revenue)));
   $('#reports-content').innerHTML =
@@ -40,6 +47,91 @@ function weekdaysHtml(days) {
 $('#report-days').addEventListener('change', () =>
   loadReports().catch((e) => say(e.message))
 );
+if ($('#report-month'))
+  $('#report-month').addEventListener('change', () =>
+    loadReports().catch((e) => say(e.message))
+  );
+function monthLabel(month) {
+  const [year, mm] = String(month).split('-');
+  const name = monthNames[Number(mm) - 1] || month;
+  return name.charAt(0).toUpperCase() + name.slice(1) + '/' + year;
+}
+function fillMonthSelect(select, months, selected, firstOptionHtml) {
+  if (!select) return;
+  const current = selected || select.value;
+  select.innerHTML =
+    firstOptionHtml +
+    months
+      .map(
+        (m) =>
+          `<option value="${esc(m)}"${m === current ? ' selected' : ''}>${esc(monthLabel(m))}</option>`
+      )
+      .join('');
+  select.value = current;
+}
+async function loadBestSellers() {
+  const select = $('#best-month'),
+    month = select ? select.value : 'all',
+    d = await api('/reports/best-sellers?month=' + encodeURIComponent(month));
+  fillMonthSelect(
+    select,
+    d.months || [],
+    month,
+    '<option value="all">Últimos 12 meses</option>'
+  );
+  const rank = (rows, title, empty) =>
+    `<h3>${title}</h3>${
+      rows.length
+        ? `<ol class="top-items">${rows
+            .map(
+              (x, i) =>
+                `<li><span>${i + 1}º · ${esc(x.label)}${x.detail ? ` <small class="muted">${esc(x.detail)}</small>` : ''}</span><strong>${x.quantity} unidade(s) · ${brl(x.revenue)}</strong></li>`
+            )
+            .join('')}</ol>`
+        : `<p class="muted">${empty}</p>`
+    }`;
+  const items = (d.items || []).map((x) => ({
+    label: x.product || 'Item',
+    detail: x.size || '',
+    quantity: x.quantity,
+    revenue: x.revenue
+  }));
+  const byCategory = (category) =>
+    (d.options || [])
+      .filter((x) => x.category === category)
+      .map((x) => ({
+        label: x.name || 'Opção',
+        detail: '',
+        quantity: x.quantity,
+        revenue: x.revenue
+      }));
+  $('#bestsellers-content').innerHTML =
+    rank(items, 'Produtos mais vendidos', 'Sem vendas no mês selecionado.') +
+    rank(
+      byCategory('topping'),
+      'Complementos grátis mais pedidos',
+      'Sem complementos no mês selecionado.'
+    ) +
+    rank(
+      byCategory('extra'),
+      'Adicionais pagos mais pedidos',
+      'Sem adicionais no mês selecionado.'
+    ) +
+    rank(
+      byCategory('syrup'),
+      'Caldas mais pedidas',
+      'Sem caldas no mês selecionado.'
+    ) +
+    rank(
+      byCategory('mousse'),
+      'Mousses mais pedidos',
+      'Sem mousses no mês selecionado.'
+    );
+}
+if ($('#best-month'))
+  $('#best-month').addEventListener('change', () =>
+    loadBestSellers().catch((e) => say(e.message))
+  );
 
 const monthNames = [
   'janeiro',
@@ -59,10 +151,6 @@ function monthlyHtml(monthly) {
   if (!monthly.length)
     return '<h3>Faturamento por mês</h3><p class="muted">Sem vendas nos últimos 12 meses.</p>';
   const max = Math.max(1, ...monthly.map((m) => Number(m.revenue)));
-  const label = (month) => {
-    const [year, mm] = String(month).split('-');
-    const name = monthNames[Number(mm) - 1] || month;
-    return name.charAt(0).toUpperCase() + name.slice(1) + '/' + year;
-  };
+  const label = monthLabel;
   return `<h3>Faturamento por mês</h3><div class="report-bars">${monthly.map((m) => `<div class="report-bar-row"><span>${esc(label(m.month))}</span><div class="report-bar-track"><i style="width:${Math.max(2, (Number(m.revenue) / max) * 100)}%"></i></div><strong>${brl(m.revenue)}</strong><small>${m.orders} pedido(s) · ticket ${brl(m.average_ticket)}</small></div>`).join('')}</div>`;
 }
