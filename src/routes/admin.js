@@ -274,12 +274,18 @@ router.post('/marketing/campaigns/:id/push', async (req, res, next) => {
 router.get('/stats', async (_req, res, next) => {
   try {
     const db = getPool();
-    const [total, today, open, rev] = await Promise.all([
+    const [total, today, month, previousMonth, open, rev] = await Promise.all([
       db.query(
         "SELECT COUNT(*)::int AS count,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled'"
       ),
       db.query(
         "SELECT COUNT(*)::int AS count,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND created_at >= date_trunc('day',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'"
+      ),
+      db.query(
+        "SELECT COUNT(*)::int AS count,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND created_at >= date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'"
+      ),
+      db.query(
+        "SELECT COUNT(*)::int AS count,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND created_at >= (date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo') - INTERVAL '1 month') AT TIME ZONE 'America/Sao_Paulo' AND created_at < date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'"
       ),
       db.query(
         "SELECT COUNT(*)::int AS count FROM orders WHERE status IN ('new','preparing','out_for_delivery')"
@@ -294,6 +300,8 @@ router.get('/stats', async (_req, res, next) => {
     res.json({
       all: total.rows[0],
       today: today.rows[0],
+      month: month.rows[0],
+      previousMonth: previousMonth.rows[0],
       openOrders: open.rows[0].count,
       pendingReviews: rev.rows[0].count,
       latestOrderId: Number(last.rows[0].id)
@@ -306,7 +314,7 @@ router.get('/reports', async (req, res, next) => {
   try {
     const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
     const db = getPool();
-    const [summary, daily, top, hours, weekdays, topOptions] =
+    const [summary, daily, monthly, top, hours, weekdays, topOptions] =
       await Promise.all([
         db.query(
           `SELECT COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue,COALESCE(AVG(total_cents),0)::int AS average_ticket FROM orders WHERE status<>'cancelled' AND created_at>=NOW()-($1::int * INTERVAL '1 day')`,
@@ -318,6 +326,10 @@ router.get('/reports', async (req, res, next) => {
         db.query(
           `SELECT TO_CHAR(d.day,'DD/MM') AS day,d.orders,d.revenue FROM (SELECT (created_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue FROM orders WHERE status<>'cancelled' AND created_at>=NOW()-($1::int * INTERVAL '1 day') GROUP BY 1) d ORDER BY d.day`,
           [days]
+        ),
+        // Faturamento dividido por mês (últimos 12 meses, mês em Brasília), independente do período selecionado.
+        db.query(
+          `SELECT TO_CHAR(m.month,'YYYY-MM') AS month,m.orders,m.revenue,m.average_ticket FROM (SELECT date_trunc('month',created_at AT TIME ZONE 'America/Sao_Paulo') AS month,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS revenue,COALESCE(AVG(total_cents),0)::int AS average_ticket FROM orders WHERE status<>'cancelled' AND created_at >= (date_trunc('month',NOW() AT TIME ZONE 'America/Sao_Paulo') - INTERVAL '11 months') AT TIME ZONE 'America/Sao_Paulo' GROUP BY 1) m ORDER BY m.month DESC`
         ),
         db.query(
           `SELECT item->>'size' AS item,COALESCE(SUM((item->>'quantity')::int),0)::int AS quantity FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) item WHERE o.status<>'cancelled' AND o.created_at>=NOW()-($1::int * INTERVAL '1 day') GROUP BY item->>'size' ORDER BY quantity DESC LIMIT 8`,
@@ -340,6 +352,7 @@ router.get('/reports', async (req, res, next) => {
       days,
       summary: summary.rows[0],
       daily: daily.rows,
+      monthly: monthly.rows,
       top: top.rows,
       hours: hours.rows,
       weekdays: weekdays.rows,

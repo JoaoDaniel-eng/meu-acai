@@ -38,7 +38,7 @@ async function showDashboard() {
 async function loadStats() {
   const s = await api('/stats');
   $('#stats').innerHTML =
-    `<article class="stat-card"><span>Faturamento total*</span><strong>${brl(s.all.revenue)}</strong><small>${s.all.count} pedidos não cancelados</small></article><article class="stat-card"><span>Hoje*</span><strong>${brl(s.today.revenue)}</strong><small>${s.today.count} pedidos hoje</small></article><article class="stat-card"><span>Pedidos em andamento</span><strong>${s.openOrders}</strong><small>Novos, preparando ou em entrega</small></article><article class="stat-card"><span>Avaliações pendentes</span><strong>${s.pendingReviews}</strong><small>Aguardando moderação</small></article>`;
+    `<article class="stat-card"><span>Faturamento deste mês*</span><strong>${brl(s.month ? s.month.revenue : s.all.revenue)}</strong><small>${s.month ? s.month.count : s.all.count} pedidos no mês · mês passado ${brl(s.previousMonth ? s.previousMonth.revenue : 0)} · total geral ${brl(s.all.revenue)}</small></article><article class="stat-card"><span>Hoje*</span><strong>${brl(s.today.revenue)}</strong><small>${s.today.count} pedidos hoje</small></article><article class="stat-card"><span>Pedidos em andamento</span><strong>${s.openOrders}</strong><small>Novos, preparando ou em entrega</small></article><article class="stat-card"><span>Avaliações pendentes</span><strong>${s.pendingReviews}</strong><small>Aguardando moderação</small></article>`;
   detectNewOrder(s);
   return s;
 }
