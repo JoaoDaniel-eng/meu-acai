@@ -1400,6 +1400,7 @@ router.patch('/settings', async (req, res, next) => {
         .json({ error: 'O tempo mínimo não pode ser maior que o máximo.' });
     const allowed = [
       'manual_closed',
+      'ice_cream_paused',
       'store_name',
       'whatsapp_number',
       'opening_days',
@@ -1449,6 +1450,10 @@ router.patch('/settings', async (req, res, next) => {
       }
       if (key === 'manual_closed' && !['true', 'false'].includes(value))
         return res.status(400).json({ error: 'Valor de fechamento inválido.' });
+      if (key === 'ice_cream_paused' && !['true', 'false'].includes(value))
+        return res
+          .status(400)
+          .json({ error: 'Valor do botão só açaí inválido.' });
       if (key === 'quick_orders_enabled' && !['true', 'false'].includes(value))
         return res
           .status(400)

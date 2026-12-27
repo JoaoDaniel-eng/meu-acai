@@ -35,7 +35,7 @@ import {
   releasePersonalCoupon,
   USED_COUPON_MESSAGE
 } from '../services/welcomeCoupon.js';
-import { iceCreamPausedOn, publicProductType } from '../services/menu.js';
+import { iceCreamPaused, publicProductType } from '../services/menu.js';
 import {
   ComboError,
   avulsoItemCount,
@@ -308,7 +308,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
         .status(400)
         .json({ error: 'Um dos tamanhos escolhidos não está disponível.' });
     if (
-      iceCreamPausedOn() &&
+      iceCreamPaused(settings) &&
       sizes.some(
         (size) =>
           publicProductType({ type: size.product_type, name: size.product_name }) ===
@@ -371,7 +371,7 @@ async function createOrder(req, res, next, { quick = false } = {}) {
       return res
         .status(400)
         .json({ error: 'O sabor de sorvete escolhido não está disponível.' });
-    if (iceCreamPausedOn() && halfIds.length)
+    if (iceCreamPaused(settings) && halfIds.length)
       return res.status(400).json({
         error: 'Hoje estamos trabalhando só com açaí. Sorvete volta amanhã!'
       });

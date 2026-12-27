@@ -24,10 +24,11 @@ export function publicProductType(product) {
   return type;
 }
 
-// 2026-12-27: a loja pediu para trabalhar só com açaí neste domingo (calor + freezer
+// Botão "só açaí" do painel (settings.ice_cream_paused) + 2026-12-27: a loja pediu para trabalhar só com açaí neste domingo (calor + freezer
 // não aguenta o sorvete). Sorvetes somem do cardápio e dos pedidos só nesta data
 // (horário de Brasília) e voltam sozinhos no dia seguinte, sem mexer no banco/painel.
-export function iceCreamPausedOn(date = new Date()) {
+export function iceCreamPaused(settings = {}, date = new Date()) {
+  if (settings?.ice_cream_paused === 'true') return true;
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo',
     year: 'numeric',
@@ -35,4 +36,8 @@ export function iceCreamPausedOn(date = new Date()) {
     day: '2-digit'
   }).format(date);
   return today === '2026-12-27';
+}
+
+export function iceCreamPausedOn(date = new Date()) {
+  return iceCreamPaused({}, date);
 }

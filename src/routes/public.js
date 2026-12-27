@@ -27,7 +27,7 @@ import { BUILD_ID } from '../services/build.js';
 import { buildScheduleSlots } from '../services/schedule.js';
 import { optionalCustomerId } from '../middleware/auth.js';
 import { couponProblem, findCouponByCode } from '../services/welcomeCoupon.js';
-import { iceCreamPausedOn, publicProductType } from '../services/menu.js';
+import { iceCreamPaused, publicProductType} from '../services/menu.js';
 const allowReview = createRateLimiter({ max: 5, windowMs: 60 * 60 * 1000 });
 const router = Router();
 const clientErrorLimiter = createAttemptLimiter({
@@ -101,7 +101,7 @@ router.get('/schedule-slots', async (_req, res, next) => {
 router.get('/menu', async (_req, res, next) => {
   try {
     const db = getPool();
-    const [p, s, o, z, stock, comboRows] = await Promise.all([
+    const [p, s, o, z, stock, comboRows, settings] = await Promise.all([
       db.query(
         'SELECT id,name,description,product_type AS type,image_url,active FROM products WHERE active=true ORDER BY sort_order,id'
       ),
@@ -120,10 +120,11 @@ router.get('/menu', async (_req, res, next) => {
       ),
       db.query(
         'SELECT id,name,description,image_url,price_cents,sort_order,slots FROM combos WHERE active=true ORDER BY sort_order,id'
-      )
+      ),
+      getSettings()
     ]);
     const soldOut = soldOutSizeIds(stock.rows);
-    const visibleRows = iceCreamPausedOn()
+    const visibleRows = iceCreamPaused(settings)
       ? p.rows.filter((product) => publicProductType(product) !== 'ice_cream')
       : p.rows;
     const products = visibleRows.map((product) => ({

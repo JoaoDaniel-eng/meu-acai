@@ -52,7 +52,47 @@ async function loadPauseState() {
   b.classList.toggle('button-danger', !storePaused);
   b.classList.toggle('button-primary', storePaused);
   b.setAttribute('aria-pressed', String(storePaused));
+  paintIceCream(s);
 }
+let iceCreamSetting = false;
+function iceCreamForcedToday() {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+  return today === '2026-12-27';
+}
+function paintIceCream(s) {
+  iceCreamSetting = s.ice_cream_paused === 'true';
+  const on = iceCreamSetting || iceCreamForcedToday();
+  const b = $('#icecream-toggle');
+  if (!b) return;
+  b.textContent = on ? '🍦 Só açaí: ligado' : '🍦 Só açaí: desligado';
+  b.classList.toggle('button-danger', on);
+  b.classList.toggle('button-primary', !on);
+  b.setAttribute('aria-pressed', String(on));
+}
+$('#icecream-toggle').addEventListener('click', async () => {
+  const next = !iceCreamSetting;
+  try {
+    await api('/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ ice_cream_paused: String(next) })
+    });
+    await loadPauseState();
+    say(
+      next
+        ? 'Só açaí ligado: sorvetes fora do cardápio até você desligar aqui.'
+        : iceCreamForcedToday()
+          ? 'Botão desligado. Hoje continua só açaí como combinado; amanhã o sorvete volta sozinho.'
+          : 'Sorvetes de volta ao cardápio.'
+    );
+  } catch (e) {
+    say(e.message);
+  }
+});
 $('#pause-orders').addEventListener('click', async () => {
   const next = !storePaused;
   try {
