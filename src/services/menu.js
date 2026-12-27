@@ -23,3 +23,16 @@ export function publicProductType(product) {
 
   return type;
 }
+
+// 2026-12-27: a loja pediu para trabalhar só com açaí neste domingo (calor + freezer
+// não aguenta o sorvete). Sorvetes somem do cardápio e dos pedidos só nesta data
+// (horário de Brasília) e voltam sozinhos no dia seguinte, sem mexer no banco/painel.
+export function iceCreamPausedOn(date = new Date()) {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date);
+  return today === '2026-12-27';
+}

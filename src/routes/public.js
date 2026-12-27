@@ -27,7 +27,7 @@ import { BUILD_ID } from '../services/build.js';
 import { buildScheduleSlots } from '../services/schedule.js';
 import { optionalCustomerId } from '../middleware/auth.js';
 import { couponProblem, findCouponByCode } from '../services/welcomeCoupon.js';
-import { publicProductType } from '../services/menu.js';
+import { iceCreamPausedOn, publicProductType } from '../services/menu.js';
 const allowReview = createRateLimiter({ max: 5, windowMs: 60 * 60 * 1000 });
 const router = Router();
 const clientErrorLimiter = createAttemptLimiter({
@@ -123,7 +123,10 @@ router.get('/menu', async (_req, res, next) => {
       )
     ]);
     const soldOut = soldOutSizeIds(stock.rows);
-    const products = p.rows.map((product) => ({
+    const visibleRows = iceCreamPausedOn()
+      ? p.rows.filter((product) => publicProductType(product) !== 'ice_cream')
+      : p.rows;
+    const products = visibleRows.map((product) => ({
       ...product,
       type: publicProductType(product),
       sizes: s.rows
