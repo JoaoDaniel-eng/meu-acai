@@ -29,7 +29,12 @@ async function api(path, opts = {}) {
     ...opts
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Não foi possível concluir.');
+  if (!r.ok) {
+    const err = new Error(data.error || 'Não foi possível concluir.');
+    err.code = data.code;
+    err.recentOrderCode = data.recentOrderCode;
+    throw err;
+  }
   return data;
 }
 function priceForBuilder() {
@@ -317,10 +322,27 @@ $('#checkout-form').addEventListener('submit', async (e) => {
   button.disabled = true;
   button.textContent = 'Registrando pedido…';
   try {
-    const order = await api('/orders', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
+    let order;
+    try {
+      order = await api('/orders', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    } catch (err) {
+      if (err.code !== 'recent_order') throw err;
+      const sure = window.confirm(
+        `Você acabou de fazer o pedido ${err.recentOrderCode || ''} há poucos minutos.\n\nSe errou a forma de pagamento, NÃO confirme outro: o pedido anterior continua valendo e não some sozinho. Chame a loja no WhatsApp que a gente corrige ou cancela pra você.\n\nQuer confirmar este como um pedido NOVO mesmo assim?`
+      );
+      if (!sure) {
+        msg.textContent =
+          'Pedido não duplicado. Se errou a forma de pagamento, chame a loja no WhatsApp para corrigir o pedido anterior.';
+        return;
+      }
+      order = await api('/orders', {
+        method: 'POST',
+        body: JSON.stringify({ ...payload, confirmRecentOrder: true })
+      });
+    }
     const lines = order.items
       .map(
         (i) =>

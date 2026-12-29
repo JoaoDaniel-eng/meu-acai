@@ -206,6 +206,26 @@ async function createOrder(req, res, next, { quick = false } = {}) {
           error: 'O telefone do pedido precisa ser o mesmo da sua conta.'
         });
     }
+    // Trava anti-duplicado (caso real 2026-12-29): cliente errou a forma de pagamento,
+    // confirmou de novo achando que o pedido anterior sumia e duplicou. Se o mesmo
+    // telefone já tem pedido recente, o site avisa e só continua com confirmação extra.
+    if (!quick && body.confirmRecentOrder !== true) {
+      const recent = await db.query(
+        `SELECT order_code, created_at FROM orders
+         WHERE regexp_replace(customer_phone, '\\D', '', 'g') = $1
+           AND status <> 'cancelled'
+           AND created_at > NOW() - INTERVAL '15 minutes'
+         ORDER BY created_at DESC LIMIT 1`,
+        [phoneKey]
+      );
+      if (recent.rowCount)
+        return res.status(409).json({
+          code: 'recent_order',
+          recentOrderCode: recent.rows[0].order_code,
+          error:
+            'Você acabou de fazer um pedido. Se errou a forma de pagamento, não faça outro: o pedido anterior continua valendo. Chame a loja no WhatsApp para corrigir.'
+        });
+    }
     let zone = {
       name: quick ? QUICK_ZONE : PICKUP_ZONE,
       fee_cents: 0,
